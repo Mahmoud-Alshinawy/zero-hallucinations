@@ -11,6 +11,9 @@ Latin letters or digits, U+FFFD -> apostrophe, collapse runs of spaces (line bre
 Layout junk removed: lines of 4+ words repeated on at least half of a PDF's pages (page headers/footers),
 bare 1-2 digit lines (page numbers, list markers; "530" or "4.0" stay), lines of only "?"/"؟", and kerning
 splits after T/V/W/Y ("Y our" -> "Your", "To p" -> "Top").
+Arabic PDF lines (bidi: pypdf can give runs in visual order): item numbers ".4" -> "4.", "%10" -> "10%",
+and BIDI_REWRITES, a hand-checked table of scrambled lines. Mixed Arabic + Latin/digit lines are counted in
+the report so a new PDF gets checked by hand (--show-mixed lists them).
 Only pages that contain "/gid" or are empty are dropped; the rest are reported, never silently changed.
 """
 import argparse
@@ -43,6 +46,23 @@ ONLY_QUESTION_MARKS = re.compile(r"[?؟]+")
 # kerning splits happen after T, V, W, Y (wide letters), so "grade B and" never becomes "Band"
 KERNING_ONE = re.compile(r"\b([TVWY]) ([a-z]+)\b")             # "Y our" -> "Your"
 KERNING_TWO = re.compile(r"\b([TVWY][a-z]) ([b-z])(?=\s|$)")   # "To p" -> "Top" (never "Or b-")
+ARABIC_LETTER = re.compile(rf"[{ARABIC}]")
+MIXED_RUN = re.compile(r"[A-Za-z0-9%]")
+ITEM_NUMBER = re.compile(r"^\.(\d{1,2})\.?\s*")      # ".4 text" / ".6.text" -> "4. text"
+PERCENT_FIRST = re.compile(r"%(\d+(?:\.\d+)?)")       # "%10" -> "10%"
+
+# Arabic PDF lines whose runs came out in visual order (checked by hand against the PDF).
+# Exact cleaned line -> fixed line. Applied before the item-number and percent rules.
+# A rule for every mixed line is NOT safe: KAU's "الإصدار الثاني July 2026" is mixed but correct.
+#   (raw file, extracted line, fixed line)
+BIDI_REWRITES = [
+    ("KAU_admission_guide_1448.pdf",
+     ".4 من الدرجة %10 ) ضمن معايير المفاضلة بنسبة STEP( تحسب درجة اختبار كفايات اللغة الإنجليزية",
+     ".4 تحسب درجة اختبار كفايات اللغة الإنجليزية (STEP) ضمن معايير المفاضلة بنسبة (%10) من الدرجة"),
+    ("KAU_admission_guide_1448.pdf",
+     "ألف كتاب بمختلف 800 للباحثين والطلبة، حيث تحوي على أكثر من",
+     "للباحثين والطلبة، حيث تحوي على أكثر من 800 ألف كتاب بمختلف"),
+]
 
 
 def load_sources(path=None):
@@ -109,6 +129,34 @@ LABEL_FIXES = [
 ]
 
 
+def fix_bidi(name, body):
+    """Arabic PDF lines: BIDI_REWRITES, then item numbers and percent signs. Returns (body, notes, mixed)
+    where mixed = the Arabic lines that still hold Latin letters or digits (to check by hand)."""
+    notes, mixed, used = [], [], set()
+    rewrites = {old: new for file, old, new in BIDI_REWRITES if file == name}
+    lines = body.split("\n")
+    changed = 0
+    for i, line in enumerate(lines):
+        if not ARABIC_LETTER.search(line):
+            continue
+        new = rewrites.get(line, line)
+        if line in rewrites:
+            used.add(line)
+        new = PERCENT_FIRST.sub(r"\1%", ITEM_NUMBER.sub(r"\1. ", new))
+        if new != line:
+            changed += 1
+            lines[i] = new
+        if MIXED_RUN.search(re.sub(r"^\d{1,2}\. ", "", new)):  # a leading item number is fine
+            mixed.append(new)
+    for old in set(rewrites) - used:
+        notes.append(f"WARNING bidi rewrite not found, skipped: {old[:40]!r}")
+    if changed:
+        notes.append(f"bidi: {changed} Arabic lines fixed ({len(used)} hand rewrites)")
+    if mixed:
+        notes.append(f"CHECK {len(mixed)} mixed Arabic/Latin-digit lines (--show-mixed)")
+    return "\n".join(lines), notes, mixed
+
+
 def apply_label_fixes(name, body):
     """Insert the LABEL_FIXES titles for this raw file. Returns (body, notes)."""
     notes = []
@@ -141,7 +189,7 @@ def short_line_share(text):
     return sum(len(line.split()) <= SHORT_LINE_WORDS for line in lines) / len(lines) if lines else 0.0
 
 
-def prepare(path, url, out_dir, force, known):
+def prepare(path, url, out_dir, force, known, show_mixed=False):
     """Clean one raw file into out_dir. Returns one report line."""
     out = out_dir / (path.stem + ".txt")
     prefix = universities.prefix_of(path.name)
@@ -170,6 +218,11 @@ def prepare(path, url, out_dir, force, known):
     body = "\n\n".join(kept)
     body, fix_notes = apply_label_fixes(path.name, body)
     notes += fix_notes
+    if path.suffix.lower() == ".pdf":
+        body, bidi_notes, mixed = fix_bidi(path.name, body)
+        notes += bidi_notes
+        if show_mixed:
+            notes += [f"\n    mixed: {line}" for line in mixed]
 
     marks = sum(body.count(mark) for mark in CHECK_MARKS)
     if marks:
@@ -185,6 +238,8 @@ def prepare(path, url, out_dir, force, known):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     parser.add_argument("--force", action="store_true", help="overwrite existing output files")
+    parser.add_argument("--show-mixed", action="store_true",
+                        help="list the Arabic PDF lines that still mix in Latin letters or digits")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     logging.getLogger("pypdf").setLevel(logging.ERROR)  # hide "fontTools is required" noise
@@ -198,7 +253,7 @@ def main():
         if path.name not in sources:
             print(f"{path.name}: ERROR no row in sources.csv, not written")
             continue
-        print(prepare(path, sources[path.name], out_dir, args.force, known))
+        print(prepare(path, sources[path.name], out_dir, args.force, known, args.show_mixed))
     for name in sorted(set(sources) - {p.name for p in raw_files}):
         print(f"WARNING {name} is in sources.csv but not in {RAW_DIR.name}/")
 
