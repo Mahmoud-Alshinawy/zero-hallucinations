@@ -5,6 +5,7 @@ check_search.py - checks for the index and the university filter. Plain PASS/FAI
 
 Needs the clean corpus first (python scripts/prepare_corpus.py).
 """
+import csv
 import sys
 from pathlib import Path
 
@@ -34,6 +35,23 @@ def main():
     # 2. the index builds, no chunk is longer than the model reads
     check("2 index builds", every > 0, f"{every} chunks")
     check("2 no chunk over the token limit", not index["over_limit"], f"{len(index['over_limit'])} over")
+
+    # 2b. every evidence quote of the admission rules survives cleaning word for word and sits in ONE chunk
+    # (admission_score cites it; a quote cut across two chunks cannot be shown as one source)
+    for rules in ("admission_rules.csv", "admission_rules_pending.csv"):
+        path = rag.config.ROOT / "data" / rules
+        if not path.exists():
+            continue
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = [row for row in csv.DictReader(f) if row.get("evidence", "").strip()]
+        missing = []
+        for row in rows:
+            source = Path(row["source_file"]).stem + ".txt"  # raw name -> corpus name
+            quote = " ".join(row["evidence"].split())
+            if not any(c["source"] == source and quote in " ".join(c["text"].split()) for c in index["chunks"]):
+                missing.append(f"{source}: {quote}")
+        check(f"2b {rules}: every evidence quote inside one chunk", not missing,
+              f"{len(rows) - len(missing)} of {len(rows)}" + "".join(f"\n        MISSING {m}" for m in missing))
 
     # 3. the filter: one university + GENERAL, never another university
     query = "admission requirements"

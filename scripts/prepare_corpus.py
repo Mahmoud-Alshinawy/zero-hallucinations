@@ -65,6 +65,14 @@ BIDI_REWRITES = [
 ]
 
 
+# Raw files that are NOT turned into corpus files (so never indexed), with the reason.
+NOT_INDEXED = {
+    "TAIBAH_admission_guide_1448.pdf": "pypdf garbles its weight/minimum digits (sources.csv notes); "
+                                       "TAIBAH_admission_criteria_1448.txt carries the same rules readably",
+    "SU_admission_1448.txt": "not requested yet: English twin of SU_admission_ar_1448.txt (reviewer decision)",
+}
+
+
 def load_sources(path=None):
     """{file name: url} from data/sources.csv."""
     with open(path or config.SOURCES_FILE, encoding="utf-8", newline="") as f:
@@ -252,6 +260,9 @@ def main():
     for path in raw_files:
         if path.name not in sources:
             print(f"{path.name}: ERROR no row in sources.csv, not written")
+            continue
+        if path.name in NOT_INDEXED:
+            print(f"{path.name}: NOT INDEXED ({NOT_INDEXED[path.name]})")
             continue
         print(prepare(path, sources[path.name], out_dir, args.force, known, args.show_mixed))
     for name in sorted(set(sources) - {p.name for p in raw_files}):

@@ -34,8 +34,15 @@ def prefix_of(source):
 HEADER_STYLES = ("full", "short", "none")
 HEADER_STYLE = "full"  # chosen by the Phase D header experiment (scripts/chunk_experiment.py --headers)
 
+# Documents whose chunks need a header that says what they are, not just whose they are.
+FILE_HEADERS = {
+    # a bare table of dates: without this, nothing in its chunk says it is the application schedule
+    "GENERAL_unified_dates_2026_1447.txt":
+        "Unified admission platform (Qubool) application schedule, cycle 2026/1447 مواعيد القبول الموحد:",
+}
 
-def header(prefix, table=None, style=None):
+
+def header(prefix, table=None, style=None, source=None):
     """The line put in front of every chunk of this university's documents.
 
     style (None = HEADER_STYLE):
@@ -43,12 +50,15 @@ def header(prefix, table=None, style=None):
         "short" -> 'KSU جامعة الملك سعود:'  (prefix + official Arabic name; aliases can be old names)
         "none"  -> ''
     GENERAL documents get GENERAL_HEADER unless the style is "none".
+    source: a corpus file name; one listed in FILE_HEADERS gets its own header (unless the style is "none").
     """
     style = style or HEADER_STYLE
     if style not in HEADER_STYLES:
         raise ValueError(f"unknown header style {style!r}; use one of: {', '.join(HEADER_STYLES)}")
     if style == "none":
         return ""
+    if source in FILE_HEADERS:
+        return FILE_HEADERS[source]
     if prefix == GENERAL:
         return GENERAL_HEADER
     row = (table or load())[prefix]

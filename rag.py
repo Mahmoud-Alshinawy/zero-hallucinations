@@ -175,7 +175,7 @@ def make_chunks(documents):
     chunks = []
 
     for doc in documents:
-        header = universities.header(doc["university"], table)
+        header = universities.header(doc["university"], table, source=doc["source"])
         body_size = config.CHUNK_SIZE - len(header.split())
         if body_size <= config.CHUNK_OVERLAP:
             raise ValueError(f"CHUNK_SIZE {config.CHUNK_SIZE} leaves only {body_size} words after the "
@@ -328,7 +328,7 @@ def keywords(text):
 def _body(chunk):
     """The chunk text without its university header: the header is the same in every chunk of a university,
     so its words would only add noise to keyword matching (the filter already handles universities)."""
-    header = universities.header(chunk["university"])
+    header = universities.header(chunk["university"], source=chunk["source"])
     return chunk["text"][len(header):] if header and chunk["text"].startswith(header) else chunk["text"]
 
 
