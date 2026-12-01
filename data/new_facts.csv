@@ -191,3 +191,7 @@ IU,weight_theoretical_qudurat,50%,IU_admission_1448.txt,22,اختبار القد
 IU,weight_scientific_school,30%,IU_admission_1448.txt,23,الكليات العلمية	الشهادة الثانوية	30,
 IU,weight_scientific_qudurat,30%,IU_admission_1448.txt,24,اختبار القدرات العامة	30,
 IU,weight_scientific_tahsili,40%,IU_admission_1448.txt,25,الاختبار التحصيلي	40,
+PSAU,weight_school,30%,PSAU_admission_criteria_1447.txt,4,وزن النسبة التراكمية للثانوية العامة 30 %,
+PSAU,weight_qudurat,30%,PSAU_admission_criteria_1447.txt,5,وزن درجة اختبار القدرات العامة 30 %,
+PSAU,weight_tahsili,40%,PSAU_admission_criteria_1447.txt,6,وزن درجة الاختبار التحصيلي 40 %,
+PSAU,weights_pdf_extraction,UNREADABLE,PSAU_admission_guide_1447.pdf,11,الموزونة,Digits missing in pypdf. See the readable university criteria page.
