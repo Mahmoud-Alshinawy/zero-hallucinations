@@ -24,3 +24,4 @@ frontend/dist/
 # Markdown stays local (notes, CLAUDE.md); only README.md is committed
 *.md
 !README.md
+frontend/.npm-cache/

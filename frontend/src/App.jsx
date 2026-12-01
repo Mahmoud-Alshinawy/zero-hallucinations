@@ -1,261 +1,444 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, MotionConfig } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 
-// All the text on the page, in one place.
-const t = {
-  welcomeTo: "Welcome to",
-  appName: "Zero Hallucinations",
-  intro: "Ask about admission to Saudi universities. Answers come only from official admission documents, with sources.",
-  placeholder: "Ask about admission...",
-  sources: "Sources",
-  send: "Send",
-  error: "Error: ",
-  searching: "Searching the documents",
-};
+const HALLUCINATION_QUESTION = "What is the minimum admission score for Medicine at KAUST?";
+const ALL_UNIVERSITIES = { prefix: "", name_en: "All universities", name_ar: "كل الجامعات" };
+const RETRYABLE_STOPS = new Set(["timeout", "llm_error", "max_steps"]);
+const CHAT_ERROR = "The chat service couldn’t answer your question.";
+const STORAGE_KEY = "admission-chat";
+const INLINE_REFERENCE = /(\[[^\]\r\n]+\])/g;
+const PERCENTAGE = /([0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?[ \u00a0]*[%٪])/g;
 
-const SUGGESTIONS = [
-  "How many hours is one credit?",
-  "What counts as academic dishonesty?",
-  "When does the add/drop period end?",
-];
-
-// One soft spring for everything, so all motion feels like the same family.
-const spring = { type: "spring", stiffness: 320, damping: 30, mass: 0.8 };
+function restoreConversation() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+    if (Array.isArray(saved?.turns) && Array.isArray(saved?.history)) return saved;
+  } catch {
+    // The chat can still run if tab storage is unavailable.
+  }
+  return { turns: [], history: [] };
+}
 
 export default function App() {
-  const [messages, setMessages] = useState([]); // {id, role: "user"|"bot", text, sources, seconds, tools, error}
-  const [history, setHistory] = useState([]); // the agent's memory, sent back with each question
+  const [conversation, setConversation] = useState(restoreConversation);
+  const [pending, setPending] = useState(null);
+  const activeRequest = useRef(false);
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const endRef = useRef(null);
-  const inputRef = useRef(null);
-  const chatting = messages.length > 0;
+  const [university, setUniversity] = useState(conversation.university || "");
+  const [universities, setUniversities] = useState([]);
+  const [listFailed, setListFailed] = useState(false);
+  const [listAttempt, setListAttempt] = useState(0);
+  const [openSources, setOpenSources] = useState({});
+  const chatRef = useRef(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, busy]);
-
-  async function ask(question) {
-    if (!question.trim() || busy) return;
-    setInput("");
-    setMessages((m) => [...m, { id: crypto.randomUUID(), role: "user", text: question }]);
-    setBusy(true);
     try {
-      const res = await fetch("/api/chat", {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...conversation, university }));
+    } catch {
+      // Keep the conversation in memory if tab storage fills up.
+    }
+  }, [conversation, university]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/universities", {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then((rows) => {
+        setUniversities(rows);
+        setUniversity((current) => rows.some((row) => row.prefix === current) ? current : "");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setListFailed(true);
+      });
+    return () => controller.abort();
+  }, [listAttempt]);
+
+  useEffect(() => {
+    const chat = chatRef.current;
+    if (chat && (pending || conversation.turns.length)) chat.scrollTop = chat.scrollHeight;
+  }, [conversation, pending]);
+
+  async function ask(question, { selectedUniversity = university, retryId, hallucinationTest = false } = {}) {
+    question = question.trim();
+    if (!question || activeRequest.current) return;
+    activeRequest.current = true;
+
+    const retryLatest = retryId && retryId === conversation.turns.at(-1)?.id;
+    const turn = {
+      id: retryLatest ? retryId : crypto.randomUUID(),
+      question,
+      university: selectedUniversity,
+      hallucinationTest,
+    };
+    const previousTurns = retryLatest ? conversation.turns.slice(0, -1) : conversation.turns;
+    if (!retryId && !hallucinationTest) setInput("");
+    setPending(turn);
+    let reply;
+    let history = conversation.history;
+    try {
+      const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, history }),
+        body: JSON.stringify({ question, university: selectedUniversity, history }),
+        signal: AbortSignal.timeout(200_000),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || res.statusText);
-      setHistory(data.history);
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "bot", text: data.answer,
-        sources: data.sources, seconds: data.seconds, tools: data.tools }]);
-    } catch (e) {
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "bot", text: t.error + e.message, error: true }]);
+      if (!response.ok) {
+        reply = { error: CHAT_ERROR };
+      } else {
+        const { answer, sources, stopped, is_unknown, history: nextHistory } = await response.json();
+        if (typeof answer !== "string" || !Array.isArray(sources) || !Array.isArray(nextHistory)) {
+          reply = { error: CHAT_ERROR };
+        } else {
+          reply = { answer, sources, stopped, is_unknown };
+          if (!RETRYABLE_STOPS.has(stopped)) history = nextHistory;
+        }
+      }
+    } catch (error) {
+      reply = {
+        error: error.name === "TimeoutError"
+          ? "The chat service took too long to respond."
+          : "I couldn’t reach the chat service.",
+      };
     } finally {
-      setBusy(false);
-      inputRef.current?.focus();
+      setConversation({ turns: [...previousTurns, { ...turn, reply }], history });
+      setPending(null);
+      activeRequest.current = false;
     }
   }
 
+  function toggleSource(turnId, sourceId, expandedId) {
+    setOpenSources((current) => ({ ...current, [turnId]: expandedId === sourceId ? null : sourceId }));
+  }
+
+  function showFootnote(turnId, sourceId, number) {
+    setOpenSources((current) => ({ ...current, [turnId]: sourceId }));
+    const footnote = document.getElementById("note-" + turnId + "-" + number);
+    footnote?.focus({ preventScroll: true });
+    footnote?.scrollIntoView({ block: "nearest" });
+  }
+
+  const turns = !pending
+    ? conversation.turns
+    : conversation.turns.at(-1)?.id === pending.id
+      ? [...conversation.turns.slice(0, -1), pending]
+      : [...conversation.turns, pending];
+  const isWelcome = turns.length === 0;
+  const citedTurns = turns.filter((turn) => turn.reply?.sources?.length);
+  const choices = [ALL_UNIVERSITIES, ...universities];
+
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="app">
-        {/* Decorative stripes. They step back once a conversation starts. */}
-        <motion.div className="stripes stripes-top" animate={{ opacity: chatting ? 0.35 : 1 }} transition={{ duration: 0.6 }}>
-          <Stripes seed={7} cols={20} color="var(--teal-light)" />
-        </motion.div>
-        <motion.div className="stripes stripes-bottom" animate={{ opacity: chatting ? 0.12 : 1 }} transition={{ duration: 0.6 }}>
-          <Stripes seed={3} cols={22} color="var(--teal-dark)" delay={0.25} />
-        </motion.div>
+    <div className="app">
+      <header className="masthead">
+        <div className="masthead-inner">
+          <div className="wordmark"><BrainMark /> <span>Zero Hallucinations</span></div>
+          <div className="filter">
+            <label htmlFor="university-filter">Searching</label>
+            <select id="university-filter" aria-label="University filter" value={university}
+              onChange={(event) => setUniversity(event.target.value)}>
+              {choices.map(({ prefix, name_en, name_ar }) => (
+                <option key={prefix || "all"} value={prefix}>{name_en} · {name_ar}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </header>
 
-        <header>
-          <AnimatePresence>
-            {chatting && (
-              <motion.span className="brand" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }} transition={spring}>
-                {t.appName}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </header>
-
-        <main className="chat">
-          <AnimatePresence mode="popLayout">
-            {!chatting && <Welcome key="welcome" onPick={ask} />}
-          </AnimatePresence>
-
-          <AnimatePresence initial={false}>
-            {messages.map((m) => <Message key={m.id} msg={m} />)}
-            {busy && <Typing key="typing" label={t.searching} />}
-          </AnimatePresence>
-          <div ref={endRef} />
+      <div className={"workspace" + (isWelcome ? " is-welcome" : "") + (citedTurns.length ? " has-sources" : "")}>
+        <main className="chat" ref={chatRef}>
+          {isWelcome ? (
+            <div className="welcome-intro">
+              <div className="welcome-description">
+                <p>Ask about Saudi university admissions in Arabic or English. Get answers from official documents, with links to check them.</p>
+                <p dir="rtl" lang="ar">إجابات من وثائق القبول الرسمية فقط، مع ذكر المصدر.</p>
+              </div>
+              <h1 className="welcome-heading">Admission answers you can check.</h1>
+            </div>
+          ) : (
+            <div className="conversation" role="log" aria-label="Conversation">
+              {turns.map((turn) => (
+                <div className="turn" key={turn.id}>
+                  <article className="question" aria-label="Your question">
+                    <MessageText text={turn.question} />
+                  </article>
+                  {turn.reply ? (
+                    <Reply
+                      turn={turn}
+                      busy={Boolean(pending)}
+                      expandedId={openSources[turn.id]}
+                      onPreview={(sourceId) => toggleSource(turn.id, sourceId, openSources[turn.id])}
+                      onReference={(sourceId, number) => showFootnote(turn.id, sourceId, number)}
+                      onRetry={() => ask(turn.question, {
+                        selectedUniversity: turn.university,
+                        retryId: turn.id,
+                        hallucinationTest: turn.hallucinationTest,
+                      })}
+                    />
+                  ) : <LoadingReply />}
+                </div>
+              ))}
+            </div>
+          )}
         </main>
 
-        <motion.form
-          className="composer"
-          initial={{ y: 30, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ ...spring, delay: 0.2 }}
-          onSubmit={(e) => { e.preventDefault(); ask(input); }}
-        >
-          <input
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={t.placeholder}
-            dir="auto"
-            autoFocus
-          />
-          <motion.button
-            type="submit"
-            disabled={busy || !input.trim()}
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.95 }}
-            transition={spring}
-          >
-            {t.send}
-          </motion.button>
-        </motion.form>
+        {citedTurns.length > 0 && <SourceRail turns={citedTurns} openSources={openSources} onPreview={toggleSource} />}
+
+        <div className="composer-area">
+          <form className="composer" onSubmit={(event) => { event.preventDefault(); ask(input); }}>
+            {listFailed && (
+              <div className="list-error" role="status">
+                <span>The university list is unavailable.</span>
+                <button type="button" className="retry" onClick={() => {
+                  setListFailed(false);
+                  setListAttempt((attempt) => attempt + 1);
+                }}>Try again</button>
+              </div>
+            )}
+            <label className="composer-label" htmlFor="question">Your question</label>
+            <div className="composer-box">
+              <textarea
+                id="question"
+                rows={1}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    ask(input);
+                  }
+                }}
+                placeholder="Ask about admission…"
+                dir="auto"
+              />
+              <div className="composer-actions">
+                <button className="hallucination-test" type="button" disabled={Boolean(pending)}
+                  onClick={() => ask(HALLUCINATION_QUESTION, { selectedUniversity: "", hallucinationTest: true })}>
+                  Hallucination test
+                </button>
+                <button className="send" type="submit" disabled={Boolean(pending) || !input.trim()}>Send</button>
+              </div>
+            </div>
+            <div className="composer-meta">
+              {isWelcome && (
+                <button className="byok-pill" type="button" disabled aria-label="BYOK (bring your own key), coming soon">
+                  <span>BYOK</span><span>Coming soon</span>
+                </button>
+              )}
+              <div className="composer-hint"><kbd>Enter</kbd> to send <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> for a new line</div>
+            </div>
+          </form>
+        </div>
       </div>
-    </MotionConfig>
+    </div>
   );
 }
 
-// Slanted bars in broken segments, drawn from a fixed seed so they look the same on every visit.
-function Stripes({ seed, cols, color, delay = 0 }) {
-  const bars = useMemo(() => {
-    let s = seed;
-    const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-    const out = [];
-    for (let c = 0; c < cols; c++) {
-      let y = Math.round(rnd() * 120);
-      const segments = 1 + Math.floor(rnd() * 3);
-      for (let k = 0; k < segments; k++) {
-        const h = 60 + Math.round(rnd() * 160);
-        out.push({ x: 40 + c * 22, y, h, w: rnd() > 0.7 ? 14 : 9, col: c });
-        y += h + 8 + Math.round(rnd() * 18);
-      }
-    }
-    return out;
-  }, [seed, cols]);
+function withPercentages(text) {
+  return text.split(PERCENTAGE).map((part, index) => (
+    index % 2 ? <bdi dir="ltr" key={index}>{part}</bdi> : part
+  ));
+}
+
+function MessageText({ text, sources = [], onReference }) {
+  const sourceNumbers = new Map(sources.map((source, index) => [source.id, index + 1]));
+  const firstLetter = text.match(/\p{Letter}/u)?.[0];
+  const language = firstLetter && /\p{Script=Arabic}/u.test(firstLetter) ? "ar" : undefined;
+  return (
+    <div className="message-text" dir="auto" lang={language}>
+      {text.split(INLINE_REFERENCE).map((part, index) => {
+        const ids = index % 2 ? part.slice(1, -1).split(",").map((id) => id.trim()) : [];
+        if (ids.length && ids.every((id) => sourceNumbers.has(id))) {
+          return (
+            <bdi className="references" dir="ltr" key={index}>
+              {ids.map((id, position) => {
+                const number = sourceNumbers.get(id);
+                return <button type="button" className="reference" key={position} aria-label={"Show source " + number}
+                  onClick={() => onReference(id, number)}>[{number}]</button>;
+              })}
+            </bdi>
+          );
+        }
+        return <span key={index}>{withPercentages(part)}</span>;
+      })}
+    </div>
+  );
+}
+
+function LoadingReply() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const timer = setInterval(() => setSeconds(Math.floor((performance.now() - start) / 1000)), 250);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="reply loading" role="status">
+      <div className="loading-label">
+        <span>Searching the official documents…</span><span className="elapsed" aria-hidden="true">{seconds}s</span>
+      </div>
+      <div className="loading-track" aria-hidden="true" />
+    </div>
+  );
+}
+
+function Reply({ turn, busy, expandedId, onPreview, onReference, onRetry }) {
+  const { reply } = turn;
+  const warning = RETRYABLE_STOPS.has(reply.stopped);
+  const unknown = reply.is_unknown || reply.stopped === "guardrail";
+  const appearance = reply.error ? "error" : warning ? "warning" : unknown ? "unknown" : "";
+  const label = reply.error ? "Couldn’t connect" : warning ? "Search ended early" : unknown ? "Not in the official documents" : "";
+  const sources = reply.sources || [];
+  const testPassed = reply.stopped === "guardrail" && sources.length === 0;
+  const documents = new Set(sources.map(({ label, url }) => url || label)).size;
 
   return (
-    <svg viewBox={`0 0 ${cols * 22 + 120} 520`} aria-hidden="true">
-      <g transform="skewX(-10) translate(60 0)">
-        {bars.map((b, i) => (
-          <motion.g
-            key={i}
-            initial={{ opacity: 0, y: 60 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: delay + b.col * 0.035 }}
-          >
-            <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={color} />
-          </motion.g>
-        ))}
+    <article className={"reply" + (appearance ? " " + appearance : "")} aria-label="Assistant reply">
+      {label && <p className="reply-label">{label}</p>}
+      {!label && documents > 0 && (
+        <p className="reply-label">Answer from {documents} official {documents === 1 ? "document" : "documents"}</p>
+      )}
+      <div className="answer"><MessageText text={reply.error || reply.answer} sources={sources} onReference={onReference} /></div>
+      {turn.hallucinationTest && (
+        <p className={"test-result" + (testPassed ? " passed" : "")}>
+          {testPassed ? "Hallucination test passed" : "Hallucination test did not pass"}
+        </p>
+      )}
+      {(reply.error || warning) && <button className="retry" type="button" disabled={busy} onClick={onRetry}>Try again</button>}
+      {sources.length > 0 && (
+        <section className="footnotes" aria-label="Official sources">
+          <h3>Sources</h3>
+          <SourceList turn={turn} expandedId={expandedId} onPreview={onPreview} />
+        </section>
+      )}
+    </article>
+  );
+}
+
+function SourceRail({ turns, openSources, onPreview }) {
+  return (
+    <aside className="source-rail" aria-labelledby="rail-heading">
+      <div className="rail-heading"><h2 id="rail-heading">Sources</h2><span>This conversation</span></div>
+      <div className="rail-body">
+        {turns.map((turn) => {
+          const expandedId = openSources[turn.id] === undefined ? turn.reply.sources[0].id : openSources[turn.id];
+          return (
+            <section className="rail-group" key={turn.id} aria-label="Sources for question">
+              <h3 dir="auto">{turn.question}</h3>
+              <SourceList turn={turn} expandedId={expandedId} inRail
+                onPreview={(sourceId) => onPreview(turn.id, sourceId, expandedId)} />
+            </section>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
+function officialLink(value) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function SourceList({ turn, expandedId, onPreview, inRail = false }) {
+  return (
+    <ol className="source-list">
+      {turn.reply.sources.map((source, index) => {
+        const number = index + 1;
+        const title = source.label.replaceAll("_", " ");
+        const url = officialLink(source.url);
+        const expanded = expandedId === source.id;
+        const rowId = (inRail ? "rail-" : "note-") + turn.id + "-" + number;
+        const excerptId = rowId + "-excerpt";
+        return (
+          <li key={source.id} id={rowId} tabIndex={inRail ? undefined : -1} data-source-id={source.id}>
+            <div className="source-row">
+              <span className="source-number" aria-hidden="true">{number}.</span>
+              <div className="source-title" dir="ltr">
+                {url ? (
+                  <a href={source.url} target="_blank" rel="noopener noreferrer" title={source.id}>
+                    <span>{title}</span><span aria-hidden="true"> ↗</span>
+                  </a>
+                ) : <span title={source.id}>{title}</span>}
+                <small>{url?.hostname || "Official link unavailable"}</small>
+              </div>
+              {source.text && (
+                <button type="button" className="excerpt-button" aria-expanded={expanded} aria-controls={excerptId}
+                  aria-label={(expanded ? "Hide" : "Show") + " source " + number + " excerpt"}
+                  onClick={() => onPreview(source.id)}>
+                  <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+                </button>
+              )}
+            </div>
+            {source.text && (
+              <blockquote className="excerpt" id={excerptId} hidden={!expanded}>
+                <MessageText text={source.text} />
+              </blockquote>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const BRAIN_RIGHT = "M100 40C112 32 130 34 136 44C150 42 160 54 156 66C168 72 170 88 160 96C168 106 164 122 152 126C152 140 138 150 124 146C118 156 104 158 100 152Z";
+
+function BrainMark() {
+  return (
+    <svg className="brain-mark" viewBox="0 0 220 220" aria-hidden="true">
+      <g transform="translate(110 110) scale(1.45) translate(-112 -96)">
+        <defs><clipPath id="v7-brain-right"><path d={BRAIN_RIGHT} /></clipPath></defs>
+        <path fill="#1F2A44" d="M100 40C88 32 70 34 64 44C50 42 40 54 44 66C32 72 30 88 40 96C32 106 36 122 48 126C48 140 62 150 76 146C82 156 96 158 100 152Z" />
+        <path fill="none" stroke="#C9D4F2" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+          d="M100 60H84L76 52M100 76H68M100 92H88L80 100H58M100 110H74M100 126H90L82 134M92 60V48" />
+        <g fill="#1F2A44" stroke="#C9D4F2" strokeWidth="1.92">
+          <circle cx="76" cy="52" r="3.2" /><circle cx="66" cy="76" r="3.2" />
+          <circle cx="56" cy="100" r="3.2" /><circle cx="72" cy="110" r="3.2" />
+          <circle cx="80" cy="136" r="3.2" /><circle cx="92" cy="46" r="3.2" />
+        </g>
+        <path fill="#3F5FE0" d="M91 80h4a5.5 5.5 0 0 1 0 11h-4zM91 95h4a5.5 5.5 0 0 1 0 11h-4z" />
+        <g clipPath="url(#v7-brain-right)">
+          <rect x="100" y="28" width="72" height="58" fill="#F2C3CD" />
+          <rect x="100" y="86" width="72" height="30" fill="#F4DD72" />
+          <rect x="100" y="116" width="72" height="46" fill="#3F5FE0" />
+        </g>
+        <path fill="none" stroke="#1F2A44" strokeWidth="2" strokeLinecap="round"
+          d="M108 52C118 42 132 48 128 58C124 66 112 62 116 72M134 60C146 56 156 68 148 78M108 86C120 78 134 86 128 96C122 104 140 106 148 98M110 114C122 106 134 116 126 124C120 130 132 138 142 130M146 110C154 114 156 124 150 130M108 138C116 132 126 140 120 148" />
+        <path d={BRAIN_RIGHT} fill="none" stroke="#1F2A44" strokeWidth="2.6" strokeLinejoin="round" />
+        <path d="M100 40V152" stroke="#1F2A44" strokeWidth="3" />
+        <g fill="#F2C3CD">
+          <rect x="150" y="46" width="6" height="6" opacity=".95" />
+          <rect x="174" y="44" width="4" height="4" opacity=".6" />
+          <rect x="162" y="62" width="5" height="5" opacity=".75" />
+          <rect x="182" y="62" width="3" height="3" opacity=".35" />
+          <rect x="188" y="90" width="3" height="3" opacity=".25" />
+          <rect x="156" y="74" width="36" height="1.6" opacity=".6" />
+        </g>
+        <g fill="#F4DD72">
+          <rect x="158" y="40" width="5" height="5" opacity=".85" />
+          <rect x="184" y="52" width="4" height="4" opacity=".45" />
+          <rect x="192" y="70" width="3" height="3" opacity=".25" />
+          <rect x="164" y="82" width="5" height="5" opacity=".7" />
+          <rect x="170" y="116" width="4" height="4" opacity=".5" />
+          <rect x="150" y="104" width="26" height="1.6" opacity=".7" />
+        </g>
+        <g fill="#3F5FE0">
+          <rect x="166" y="50" width="6" height="4" opacity=".8" />
+          <rect x="172" y="66" width="6" height="3" opacity=".55" />
+          <rect x="176" y="86" width="4" height="4" opacity=".45" />
+          <rect x="158" y="120" width="5" height="5" opacity=".8" />
+          <rect x="180" y="124" width="3" height="3" opacity=".3" />
+          <rect x="152" y="56" width="30" height="1.6" opacity=".7" />
+          <rect x="160" y="112" width="22" height="1.4" opacity=".4" />
+        </g>
       </g>
     </svg>
-  );
-}
-
-function Welcome({ onPick }) {
-  return (
-    <motion.div
-      className="welcome"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -12, transition: { duration: 0.25 } }}
-      transition={{ ...spring, delay: 0.35 }}
-    >
-      <p className="welcome-to">{t.welcomeTo}</p>
-      <h1>{t.appName}</h1>
-      <p className="intro">{t.intro}</p>
-      <motion.div className="suggestions" initial="hidden" animate="show"
-        variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.55 } } }}>
-        {SUGGESTIONS.map((s) => (
-          <motion.button
-            key={s}
-            dir="ltr"
-            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: spring } }}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onPick(s)}
-          >
-            {s}
-          </motion.button>
-        ))}
-      </motion.div>
-    </motion.div>
-  );
-}
-
-function Message({ msg }) {
-  const [open, setOpen] = useState(false);
-  const side = msg.role === "user" ? 1 : -1; // slide in from the side the bubble sits on
-  return (
-    <motion.div
-      layout
-      className={`msg ${msg.role}${msg.error ? " error" : ""}`}
-      initial={{ opacity: 0, y: 14, scale: 0.97, x: 12 * side }}
-      animate={{ opacity: 1, y: 0, scale: 1, x: 0 }}
-      transition={spring}
-    >
-      <div className="text" dir="auto">{msg.text}</div>
-
-      {msg.sources?.length > 0 && (
-        <div className="sources">
-          <button className="toggle" onClick={() => setOpen((o) => !o)}>
-            <motion.span animate={{ rotate: open ? 90 : 0 }} transition={spring} className="chev">›</motion.span>
-            {t.sources} ({msg.sources.length})
-          </button>
-          <AnimatePresence initial={false}>
-            {open && (
-              <motion.div
-                className="source-list"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-              >
-                {msg.sources.map((s, i) => (
-                  <motion.div key={s.id} className="src" initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.05 * i }}>
-                    <b>{s.id}</b>
-                    <span dir="auto">{s.text}</span>
-                  </motion.div>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-
-      {msg.seconds !== undefined && (
-        <div className="meta">{msg.seconds}s{msg.tools?.length ? ` · ${msg.tools.join(", ")}` : ""}</div>
-      )}
-    </motion.div>
-  );
-}
-
-function Typing({ label }) {
-  return (
-    <motion.div
-      className="msg bot typing"
-      initial={{ opacity: 0, y: 10, scale: 0.9 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
-      transition={spring}
-      role="status"
-      aria-label={label}
-    >
-      {[0, 1, 2].map((i) => (
-        <motion.span
-          key={i}
-          animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4] }}
-          transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15, ease: "easeInOut" }}
-        />
-      ))}
-    </motion.div>
   );
 }
