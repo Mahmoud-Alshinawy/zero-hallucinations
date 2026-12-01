@@ -1,0 +1,5 @@
+﻿run,date,model,corpus_files,question_set,questions,pass,miss,hallucination,error,results_csv,notes
+baseline,2026-12-01 16:12,deepseek/deepseek-chat,8 (GENERAL IAU KAU KFUPM KSU),hunt_questions.csv,32,27,3,2,0,hunt_baseline.csv,before fixes (fbbbb2d)
+after-1,2026-12-01 16:31,deepseek/deepseek-chat,8 (GENERAL IAU KAU KFUPM KSU),hunt_questions.csv,32,28,3,1,0,hunt_20261201_1631.csv,confirm guard + GENERAL-only rule + EmptyReplyError (cd70d52)
+after-2,2026-12-01 16:36,deepseek/deepseek-chat,8 (GENERAL IAU KAU KFUPM KSU),hunt_questions.csv,32,14,3,0,15,hunt_20261201_1636.csv,"INVALID: 15 llm_errors, 402 in_flight_budget_exhausted (overlapped run 1)"
+after-2-rerun,2026-12-01 17:23,deepseek/deepseek-chat,8 (GENERAL IAU KAU KFUPM KSU),hunt_questions.csv,32,9,3,0,20,hunt_20261201_1723.csv,"INVALID: 20 llm_errors, 402 in-flight after 3 retries + 402 max cost exceeds available credits"

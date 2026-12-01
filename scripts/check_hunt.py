@@ -4,6 +4,7 @@ No API calls and no index: every run gives the same result. Plain PASS/FAIL, exi
 
     python scripts/check_hunt.py
 """
+import csv
 import sys
 import tempfile
 from pathlib import Path
@@ -195,6 +196,15 @@ def check_run_with_fake_agent():
         path = hunt.save(graded, folder)
         check("save: CSV written with a header and 2 rows",
               len(path.read_text(encoding="utf-8-sig").strip().splitlines()) == 3)
+        summary = Path(folder, "summary.csv")
+        hunt.append_summary(hunt.summary_row(["pass", "error"], "r1", path, "q.csv", notes="n"), summary)
+        hunt.append_summary(hunt.summary_row(["hallucination"], "r2", path, "q.csv"), summary)
+        with open(summary, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.DictReader(f))
+        check("summary: one header, one row per run, counts right",
+              [(r["run"], r["questions"], r["pass"], r["hallucination"], r["error"]) for r in rows]
+              == [("r1", "2", "1", "0", "1"), ("r2", "1", "0", "1", "0")], str(rows))
+        check("summary: model and corpus filled", rows[0]["model"] and rows[0]["corpus_files"].split(" ")[0].isdigit())
 
 
 if __name__ == "__main__":

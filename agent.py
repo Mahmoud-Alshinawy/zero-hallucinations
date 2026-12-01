@@ -207,6 +207,9 @@ def run_agent(question, history=None, university=None, chat=None):
         # admission_score name their universities on purpose (KSU selected, "compare KSU and KAU" must work).
         if prefix and action["tool"] == "search_docs":
             action = {**action, "args": {**action.get("args", {}), "university": prefix}}
+        if action["tool"] == "search_docs":
+            # Added after validation, so the model cannot set it: the user's own words also get searched.
+            action = {**action, "args": {**action.get("args", {}), "user_question": question}}
         return tools.run_tool(action)
 
     tool_outputs = []

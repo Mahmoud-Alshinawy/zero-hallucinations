@@ -32,9 +32,12 @@ COMPARE_K = 3          # passages per university in compare_universities
 
 
 # ---------------------------------------------------------------- tool 1: document search
-def search_docs(query, university=None):
+def search_docs(query, university=None, user_question=None):
     """Search the documents (the index in rag.py) and return the best chunks, labelled.
-    university: only that university's documents plus the GENERAL (Qubool) ones."""
+    university: only that university's documents plus the GENERAL (Qubool) ones.
+    user_question: the user's own question, added by the agent (never by the model: it is not in the tool's
+        args). The model tends to search with short keywords ("STEP"), which can rank the right chunk past the
+        top k while the full question ranks it first, so both are searched and their hits interleaved."""
     if university is not None:
         prefix = universities.resolve(university)
         if prefix is None:
@@ -42,11 +45,31 @@ def search_docs(query, university=None):
         if prefix not in guardrails.docs_universities():
             return guardrails.refusal()
         university = prefix
-    hits = [hit for hit in rag.search(rag.get_store(), query, university=university)
-            if hit["score"] >= config.MIN_SCORE]
+    store = rag.get_store()
+    queries = [query]
+    if user_question and " ".join(user_question.split()).lower() != " ".join(query.split()).lower():
+        queries.append(user_question)
+    lists = [[hit for hit in rag.search(store, text, university=university) if hit["score"] >= config.MIN_SCORE]
+             for text in queries]
+    hits = merge_hits(*lists, k=config.TOP_K)
     if not hits:
         return "No matching documents."
     return answer.format_sources(hits)
+
+
+def merge_hits(*lists, k):
+    """Interleave hit lists (agent query 1, user question 1, agent query 2, ...), skipping chunk ids already
+    taken, until k hits. Not sorted by score: on a multi-part question the full question's hits would score
+    higher and crowd out the agent's specific query, so each list keeps its seats."""
+    merged, seen = [], set()
+    for rank in range(max((len(hits) for hits in lists), default=0)):
+        for hits in lists:
+            if rank < len(hits) and hits[rank]["id"] not in seen:
+                seen.add(hits[rank]["id"])
+                merged.append(hits[rank])
+                if len(merged) == k:
+                    return merged
+    return merged
 
 
 # ---------------------------------------------------------------- tool 2: compare universities
