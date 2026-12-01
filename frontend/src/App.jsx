@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
-const TITLE = "Zero Hallucinations: Saudi university admission assistant";
-const SUGGESTIONS = [
-  "How does King Saud University calculate the weighted score for direct admission?",
-  "هل تُحتسب درجة اختبار STEP في النسبة الموزونة لجامعة الملك عبدالعزيز؟",
-  "Do King Saud University and Imam Abdulrahman Bin Faisal University use the same admission score weights?",
-];
+const HALLUCINATION_QUESTION = "What is the minimum admission score for Medicine at KAUST?";
+const ALL_UNIVERSITIES = { prefix: "", name_en: "All universities", name_ar: "كل الجامعات" };
 const RETRYABLE_STOPS = new Set(["timeout", "llm_error", "max_steps"]);
 const CHAT_ERROR = "The chat service couldn’t answer your question.";
 const STORAGE_KEY = "admission-chat";
+const INLINE_REFERENCE = /(\[[^\]\r\n]+\])/g;
 const PERCENTAGE = /([0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?[ \u00a0]*[%٪])/g;
 
 function restoreConversation() {
@@ -26,20 +23,20 @@ export default function App() {
   const [pending, setPending] = useState(null);
   const activeRequest = useRef(false);
   const [input, setInput] = useState("");
-  const [university, setUniversity] = useState("");
+  const [university, setUniversity] = useState(conversation.university || "");
   const [universities, setUniversities] = useState([]);
   const [listFailed, setListFailed] = useState(false);
   const [listAttempt, setListAttempt] = useState(0);
-  const endRef = useRef(null);
-  const inputRef = useRef(null);
+  const [openSources, setOpenSources] = useState({});
+  const chatRef = useRef(null);
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(conversation));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...conversation, university }));
     } catch {
       // Keep the conversation in memory if tab storage fills up.
     }
-  }, [conversation]);
+  }, [conversation, university]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,7 +47,10 @@ export default function App() {
         if (!response.ok) throw new Error();
         return response.json();
       })
-      .then(setUniversities)
+      .then((rows) => {
+        setUniversities(rows);
+        setUniversity((current) => rows.some((row) => row.prefix === current) ? current : "");
+      })
       .catch(() => {
         if (!controller.signal.aborted) setListFailed(true);
       });
@@ -58,19 +58,24 @@ export default function App() {
   }, [listAttempt]);
 
   useEffect(() => {
-    if (pending || conversation.turns.length) endRef.current?.scrollIntoView({ block: "end" });
+    const chat = chatRef.current;
+    if (chat && (pending || conversation.turns.length)) chat.scrollTop = chat.scrollHeight;
   }, [conversation, pending]);
 
-  async function ask(question, selectedUniversity = university, retryId) {
+  async function ask(question, { selectedUniversity = university, retryId, hallucinationTest = false } = {}) {
     question = question.trim();
     if (!question || activeRequest.current) return;
     activeRequest.current = true;
 
-    // Replace the latest failed reply in place. An older retry becomes a new turn.
     const retryLatest = retryId && retryId === conversation.turns.at(-1)?.id;
-    const turn = { id: retryLatest ? retryId : crypto.randomUUID(), question, university: selectedUniversity };
+    const turn = {
+      id: retryLatest ? retryId : crypto.randomUUID(),
+      question,
+      university: selectedUniversity,
+      hallucinationTest,
+    };
     const previousTurns = retryLatest ? conversation.turns.slice(0, -1) : conversation.turns;
-    if (!retryId) setInput("");
+    if (!retryId && !hallucinationTest) setInput("");
     setPending(turn);
     let reply;
     let history = conversation.history;
@@ -102,8 +107,18 @@ export default function App() {
       setConversation({ turns: [...previousTurns, { ...turn, reply }], history });
       setPending(null);
       activeRequest.current = false;
-      inputRef.current?.focus({ preventScroll: true });
     }
+  }
+
+  function toggleSource(turnId, sourceId, expandedId) {
+    setOpenSources((current) => ({ ...current, [turnId]: expandedId === sourceId ? null : sourceId }));
+  }
+
+  function showFootnote(turnId, sourceId, number) {
+    setOpenSources((current) => ({ ...current, [turnId]: sourceId }));
+    const footnote = document.getElementById("note-" + turnId + "-" + number);
+    footnote?.focus({ preventScroll: true });
+    footnote?.scrollIntoView({ block: "nearest" });
   }
 
   const turns = !pending
@@ -111,128 +126,319 @@ export default function App() {
     : conversation.turns.at(-1)?.id === pending.id
       ? [...conversation.turns.slice(0, -1), pending]
       : [...conversation.turns, pending];
+  const isWelcome = turns.length === 0;
+  const citedTurns = turns.filter((turn) => turn.reply?.sources?.length);
+  const choices = [ALL_UNIVERSITIES, ...universities];
 
   return (
     <div className="app">
-      <header className="page-header">
-        <div className="content">
-          <h1>{TITLE}</h1>
-          <p>Ask in English or Arabic and see which official admission documents support the answer.</p>
-        </div>
-      </header>
-
-      <main className="chat">
-        {turns.length === 0 ? (
-          <section className="content suggestions" aria-label="Example questions">
-            <h2>Try an example</h2>
-            {SUGGESTIONS.map((question) => (
-              <button key={question} type="button" dir="auto" onClick={() => ask(question)}>
-                {question}
-              </button>
-            ))}
-          </section>
-        ) : (
-          <div className="content conversation" role="log" aria-label="Conversation">
-            {turns.map((turn) => (
-              <div className="turn" key={turn.id}>
-                <div className="msg user" aria-label="Your question">
-                  <MessageText text={turn.question} />
-                </div>
-                {turn.reply ? (
-                  <Reply
-                    reply={turn.reply}
-                    busy={Boolean(pending)}
-                    onRetry={() => ask(turn.question, turn.university, turn.id)}
-                  />
-                ) : (
-                  <div className="msg bot loading" role="status">Searching the official documents…</div>
-                )}
-              </div>
-            ))}
-            <div ref={endRef} />
-          </div>
-        )}
-      </main>
-
-      <div className="composer-area">
-        <form
-          className="content composer"
-          onSubmit={(event) => { event.preventDefault(); ask(input); }}
-        >
-          <div className="university-field">
-            <label htmlFor="university">University</label>
-            <select id="university" value={university} onChange={(event) => setUniversity(event.target.value)}>
-              <option value="">All universities</option>
-              {universities.map(({ prefix, name_en, name_ar }) => (
-                <option value={prefix} key={prefix}>{name_en} — {name_ar}</option>
+      <header className="masthead">
+        <div className="masthead-inner">
+          <div className="wordmark"><BrainMark /> <span>Zero Hallucinations</span></div>
+          <div className="filter">
+            <label htmlFor="university-filter">Searching</label>
+            <select id="university-filter" aria-label="University filter" value={university}
+              onChange={(event) => setUniversity(event.target.value)}>
+              {choices.map(({ prefix, name_en, name_ar }) => (
+                <option key={prefix || "all"} value={prefix}>{name_en} · {name_ar}</option>
               ))}
             </select>
           </div>
-          {listFailed && (
-            <div className="list-error">
-              <span role="status">The university list is unavailable.</span>
-              <button type="button" className="retry" onClick={() => {
-                setListFailed(false);
-                setListAttempt((attempt) => attempt + 1);
-              }}>Try again</button>
+        </div>
+      </header>
+
+      <div className={"workspace" + (isWelcome ? " is-welcome" : "") + (citedTurns.length ? " has-sources" : "")}>
+        <main className="chat" ref={chatRef}>
+          {isWelcome ? (
+            <div className="welcome-intro">
+              <div className="welcome-description">
+                <p>Ask about Saudi university admissions in Arabic or English. Get answers from official documents, with links to check them.</p>
+                <p dir="rtl" lang="ar">إجابات من وثائق القبول الرسمية فقط، مع ذكر المصدر.</p>
+              </div>
+              <h1 className="welcome-heading">Admission answers you can check.</h1>
+            </div>
+          ) : (
+            <div className="conversation" role="log" aria-label="Conversation">
+              {turns.map((turn) => (
+                <div className="turn" key={turn.id}>
+                  <article className="question" aria-label="Your question">
+                    <MessageText text={turn.question} />
+                  </article>
+                  {turn.reply ? (
+                    <Reply
+                      turn={turn}
+                      busy={Boolean(pending)}
+                      expandedId={openSources[turn.id]}
+                      onPreview={(sourceId) => toggleSource(turn.id, sourceId, openSources[turn.id])}
+                      onReference={(sourceId, number) => showFootnote(turn.id, sourceId, number)}
+                      onRetry={() => ask(turn.question, {
+                        selectedUniversity: turn.university,
+                        retryId: turn.id,
+                        hallucinationTest: turn.hallucinationTest,
+                      })}
+                    />
+                  ) : <LoadingReply />}
+                </div>
+              ))}
             </div>
           )}
-          <div className="question-field">
-            <label className="sr-only" htmlFor="question">Admission question</label>
-            <input
-              id="question"
-              ref={inputRef}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Ask about admission…"
-              dir="auto"
-            />
-            <button className="send" type="submit" disabled={Boolean(pending) || !input.trim()}>Send</button>
-          </div>
-        </form>
+        </main>
+
+        {citedTurns.length > 0 && <SourceRail turns={citedTurns} openSources={openSources} onPreview={toggleSource} />}
+
+        <div className="composer-area">
+          <form className="composer" onSubmit={(event) => { event.preventDefault(); ask(input); }}>
+            {listFailed && (
+              <div className="list-error" role="status">
+                <span>The university list is unavailable.</span>
+                <button type="button" className="retry" onClick={() => {
+                  setListFailed(false);
+                  setListAttempt((attempt) => attempt + 1);
+                }}>Try again</button>
+              </div>
+            )}
+            <label className="composer-label" htmlFor="question">Your question</label>
+            <div className="composer-box">
+              <textarea
+                id="question"
+                rows={1}
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    ask(input);
+                  }
+                }}
+                placeholder="Ask about admission…"
+                dir="auto"
+              />
+              <div className="composer-actions">
+                <button className="hallucination-test" type="button" disabled={Boolean(pending)}
+                  onClick={() => ask(HALLUCINATION_QUESTION, { selectedUniversity: "", hallucinationTest: true })}>
+                  Hallucination test
+                </button>
+                <button className="send" type="submit" disabled={Boolean(pending) || !input.trim()}>Send</button>
+              </div>
+            </div>
+            <div className="composer-meta">
+              {isWelcome && (
+                <button className="byok-pill" type="button" disabled aria-label="BYOK (bring your own key), coming soon">
+                  <span>BYOK</span><span>Coming soon</span>
+                </button>
+              )}
+              <div className="composer-hint"><kbd>Enter</kbd> to send <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> for a new line</div>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   );
 }
 
-function MessageText({ text }) {
+function withPercentages(text) {
+  return text.split(PERCENTAGE).map((part, index) => (
+    index % 2 ? <bdi dir="ltr" key={index}>{part}</bdi> : part
+  ));
+}
+
+function MessageText({ text, sources = [], onReference }) {
+  const sourceNumbers = new Map(sources.map((source, index) => [source.id, index + 1]));
+  const firstLetter = text.match(/\p{Letter}/u)?.[0];
+  const language = firstLetter && /\p{Script=Arabic}/u.test(firstLetter) ? "ar" : undefined;
   return (
-    <div className="message-text" dir="auto">
-      {text.split(PERCENTAGE).map((part, index) => (
-        index % 2 ? <bdi dir="ltr" key={index}>{part}</bdi> : part
-      ))}
+    <div className="message-text" dir="auto" lang={language}>
+      {text.split(INLINE_REFERENCE).map((part, index) => {
+        const ids = index % 2 ? part.slice(1, -1).split(",").map((id) => id.trim()) : [];
+        if (ids.length && ids.every((id) => sourceNumbers.has(id))) {
+          return (
+            <bdi className="references" dir="ltr" key={index}>
+              {ids.map((id, position) => {
+                const number = sourceNumbers.get(id);
+                return <button type="button" className="reference" key={position} aria-label={"Show source " + number}
+                  onClick={() => onReference(id, number)}>[{number}]</button>;
+              })}
+            </bdi>
+          );
+        }
+        return <span key={index}>{withPercentages(part)}</span>;
+      })}
     </div>
   );
 }
 
-function Reply({ reply, busy, onRetry }) {
-  const warning = RETRYABLE_STOPS.has(reply.stopped);
-  const appearance = reply.error ? "error" : warning ? "warning" : reply.is_unknown ? "unknown" : "";
+function LoadingReply() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const timer = setInterval(() => setSeconds(Math.floor((performance.now() - start) / 1000)), 250);
+    return () => clearInterval(timer);
+  }, []);
   return (
-    <div className={"msg bot " + appearance} aria-label="Assistant reply">
-      {reply.is_unknown && <p className="reply-label">Not in the official documents</p>}
-      <MessageText text={reply.error || reply.answer} />
-      {(reply.error || warning) && (
-        <button className="retry" type="button" disabled={busy} onClick={onRetry}>Try again</button>
-      )}
-      {reply.sources?.length > 0 && (
-        <ul className="sources" aria-label="Official sources">
-          {reply.sources.map((source) => {
-            const label = source.id.replace(/#(\d+)$/, " #$1");
-            return (
-              <li key={source.id}>
-                {source.url ? (
-                  <a className="chip" href={source.url} target="_blank" rel="noopener noreferrer" title={source.label}>
-                    <bdi>{label}</bdi><span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                ) : (
-                  <span className="chip" title={source.label}><bdi>{label}</bdi></span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <div className="reply loading" role="status">
+      <div className="loading-label">
+        <span>Searching the official documents…</span><span className="elapsed" aria-hidden="true">{seconds}s</span>
+      </div>
+      <div className="loading-track" aria-hidden="true" />
     </div>
+  );
+}
+
+function Reply({ turn, busy, expandedId, onPreview, onReference, onRetry }) {
+  const { reply } = turn;
+  const warning = RETRYABLE_STOPS.has(reply.stopped);
+  const unknown = reply.is_unknown || reply.stopped === "guardrail";
+  const appearance = reply.error ? "error" : warning ? "warning" : unknown ? "unknown" : "";
+  const label = reply.error ? "Couldn’t connect" : warning ? "Search ended early" : unknown ? "Not in the official documents" : "";
+  const sources = reply.sources || [];
+  const testPassed = reply.stopped === "guardrail" && sources.length === 0;
+  const documents = new Set(sources.map(({ label, url }) => url || label)).size;
+
+  return (
+    <article className={"reply" + (appearance ? " " + appearance : "")} aria-label="Assistant reply">
+      {label && <p className="reply-label">{label}</p>}
+      {!label && documents > 0 && (
+        <p className="reply-label">Answer from {documents} official {documents === 1 ? "document" : "documents"}</p>
+      )}
+      <div className="answer"><MessageText text={reply.error || reply.answer} sources={sources} onReference={onReference} /></div>
+      {turn.hallucinationTest && (
+        <p className={"test-result" + (testPassed ? " passed" : "")}>
+          {testPassed ? "Hallucination test passed" : "Hallucination test did not pass"}
+        </p>
+      )}
+      {(reply.error || warning) && <button className="retry" type="button" disabled={busy} onClick={onRetry}>Try again</button>}
+      {sources.length > 0 && (
+        <section className="footnotes" aria-label="Official sources">
+          <h3>Sources</h3>
+          <SourceList turn={turn} expandedId={expandedId} onPreview={onPreview} />
+        </section>
+      )}
+    </article>
+  );
+}
+
+function SourceRail({ turns, openSources, onPreview }) {
+  return (
+    <aside className="source-rail" aria-labelledby="rail-heading">
+      <div className="rail-heading"><h2 id="rail-heading">Sources</h2><span>This conversation</span></div>
+      <div className="rail-body">
+        {turns.map((turn) => {
+          const expandedId = openSources[turn.id] === undefined ? turn.reply.sources[0].id : openSources[turn.id];
+          return (
+            <section className="rail-group" key={turn.id} aria-label="Sources for question">
+              <h3 dir="auto">{turn.question}</h3>
+              <SourceList turn={turn} expandedId={expandedId} inRail
+                onPreview={(sourceId) => onPreview(turn.id, sourceId, expandedId)} />
+            </section>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
+function officialLink(value) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function SourceList({ turn, expandedId, onPreview, inRail = false }) {
+  return (
+    <ol className="source-list">
+      {turn.reply.sources.map((source, index) => {
+        const number = index + 1;
+        const title = source.label.replaceAll("_", " ");
+        const url = officialLink(source.url);
+        const expanded = expandedId === source.id;
+        const rowId = (inRail ? "rail-" : "note-") + turn.id + "-" + number;
+        const excerptId = rowId + "-excerpt";
+        return (
+          <li key={source.id} id={rowId} tabIndex={inRail ? undefined : -1} data-source-id={source.id}>
+            <div className="source-row">
+              <span className="source-number" aria-hidden="true">{number}.</span>
+              <div className="source-title" dir="ltr">
+                {url ? (
+                  <a href={source.url} target="_blank" rel="noopener noreferrer" title={source.id}>
+                    <span>{title}</span><span aria-hidden="true"> ↗</span>
+                  </a>
+                ) : <span title={source.id}>{title}</span>}
+                <small>{url?.hostname || "Official link unavailable"}</small>
+              </div>
+              {source.text && (
+                <button type="button" className="excerpt-button" aria-expanded={expanded} aria-controls={excerptId}
+                  aria-label={(expanded ? "Hide" : "Show") + " source " + number + " excerpt"}
+                  onClick={() => onPreview(source.id)}>
+                  <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+                </button>
+              )}
+            </div>
+            {source.text && (
+              <blockquote className="excerpt" id={excerptId} hidden={!expanded}>
+                <MessageText text={source.text} />
+              </blockquote>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const BRAIN_RIGHT = "M100 40C112 32 130 34 136 44C150 42 160 54 156 66C168 72 170 88 160 96C168 106 164 122 152 126C152 140 138 150 124 146C118 156 104 158 100 152Z";
+
+function BrainMark() {
+  return (
+    <svg className="brain-mark" viewBox="0 0 220 220" aria-hidden="true">
+      <g transform="translate(110 110) scale(1.45) translate(-112 -96)">
+        <defs><clipPath id="v7-brain-right"><path d={BRAIN_RIGHT} /></clipPath></defs>
+        <path fill="#1F2A44" d="M100 40C88 32 70 34 64 44C50 42 40 54 44 66C32 72 30 88 40 96C32 106 36 122 48 126C48 140 62 150 76 146C82 156 96 158 100 152Z" />
+        <path fill="none" stroke="#C9D4F2" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+          d="M100 60H84L76 52M100 76H68M100 92H88L80 100H58M100 110H74M100 126H90L82 134M92 60V48" />
+        <g fill="#1F2A44" stroke="#C9D4F2" strokeWidth="1.92">
+          <circle cx="76" cy="52" r="3.2" /><circle cx="66" cy="76" r="3.2" />
+          <circle cx="56" cy="100" r="3.2" /><circle cx="72" cy="110" r="3.2" />
+          <circle cx="80" cy="136" r="3.2" /><circle cx="92" cy="46" r="3.2" />
+        </g>
+        <path fill="#3F5FE0" d="M91 80h4a5.5 5.5 0 0 1 0 11h-4zM91 95h4a5.5 5.5 0 0 1 0 11h-4z" />
+        <g clipPath="url(#v7-brain-right)">
+          <rect x="100" y="28" width="72" height="58" fill="#F2C3CD" />
+          <rect x="100" y="86" width="72" height="30" fill="#F4DD72" />
+          <rect x="100" y="116" width="72" height="46" fill="#3F5FE0" />
+        </g>
+        <path fill="none" stroke="#1F2A44" strokeWidth="2" strokeLinecap="round"
+          d="M108 52C118 42 132 48 128 58C124 66 112 62 116 72M134 60C146 56 156 68 148 78M108 86C120 78 134 86 128 96C122 104 140 106 148 98M110 114C122 106 134 116 126 124C120 130 132 138 142 130M146 110C154 114 156 124 150 130M108 138C116 132 126 140 120 148" />
+        <path d={BRAIN_RIGHT} fill="none" stroke="#1F2A44" strokeWidth="2.6" strokeLinejoin="round" />
+        <path d="M100 40V152" stroke="#1F2A44" strokeWidth="3" />
+        <g fill="#F2C3CD">
+          <rect x="150" y="46" width="6" height="6" opacity=".95" />
+          <rect x="174" y="44" width="4" height="4" opacity=".6" />
+          <rect x="162" y="62" width="5" height="5" opacity=".75" />
+          <rect x="182" y="62" width="3" height="3" opacity=".35" />
+          <rect x="188" y="90" width="3" height="3" opacity=".25" />
+          <rect x="156" y="74" width="36" height="1.6" opacity=".6" />
+        </g>
+        <g fill="#F4DD72">
+          <rect x="158" y="40" width="5" height="5" opacity=".85" />
+          <rect x="184" y="52" width="4" height="4" opacity=".45" />
+          <rect x="192" y="70" width="3" height="3" opacity=".25" />
+          <rect x="164" y="82" width="5" height="5" opacity=".7" />
+          <rect x="170" y="116" width="4" height="4" opacity=".5" />
+          <rect x="150" y="104" width="26" height="1.6" opacity=".7" />
+        </g>
+        <g fill="#3F5FE0">
+          <rect x="166" y="50" width="6" height="4" opacity=".8" />
+          <rect x="172" y="66" width="6" height="3" opacity=".55" />
+          <rect x="176" y="86" width="4" height="4" opacity=".45" />
+          <rect x="158" y="120" width="5" height="5" opacity=".8" />
+          <rect x="180" y="124" width="3" height="3" opacity=".3" />
+          <rect x="152" y="56" width="30" height="1.6" opacity=".7" />
+          <rect x="160" y="112" width="22" height="1.4" opacity=".4" />
+        </g>
+      </g>
+    </svg>
   );
 }
