@@ -5,11 +5,13 @@ from datetime import datetime
 
 import answer
 import config
+import guardrails
 import llm
 import rag
 import tools
+import universities
 
-SYSTEM_PROMPT = """You are a helpful assistant. Use the tools to answer questions.
+SYSTEM_PROMPT = """You are a Saudi university admission assistant. Use the tools to answer questions.
 1. Call search_docs before answering a document question.
 2. Cite sources like [KSU_admission_criteria.txt#3].
 3. Answer "{i_dont_know}" when the tools cannot help.
@@ -18,17 +20,30 @@ SYSTEM_PROMPT = """You are a helpful assistant. Use the tools to answer question
 
 Rules:
 - Use a tool when it helps; otherwise answer directly.
-- Every answer based on search_docs must include at least one citation like [file.txt#3], unless you answer "{i_dont_know}"
-
+- Every answer based on search_docs, compare_universities or admission_score must include at least one citation like [file.txt#3], unless you answer "{i_dont_know}"
+- You only have documents for: {universities}. Answer for universities that have documents; for any university without documents say "no documents for <name>". Never answer about it from memory or from GENERAL.
+- Passages labelled "Saudi unified admission (Qubool)" apply to all universities.
+- When a question names two or more universities, call compare_universities first, even if some of them have no documents (it reports those). For a weighted admission score, call admission_score (leave track out unless the user names one) and cite the chunk id it gives after "cite as"; never compute or guess weights yourself.
+{selected}
 Reply with ONE JSON object and nothing else:
 - tool call: {"tool": "<tool name>", "args": {...}}
 - answer:    {"answer": "<your answer>"}
 """
 
 
-def system_prompt():
+def system_prompt(university=None):
+    """The prompt for one run. university: the prefix the user selected (None = all)."""
+    table = universities.load()
+    names = ", ".join(f"{table[p]['name_en']} ({p})" for p in guardrails.docs_universities())
+    selected = ""
+    if university:
+        selected = (f"- The user selected {table[university]['name_en']} ({university}): search_docs only "
+                    f"searches its documents and the general Qubool rules.\n")
     # .replace() is safer than .format(): the prompt is full of { } brackets
-    return SYSTEM_PROMPT.replace("{tools}", tools.describe_tools()).replace("{i_dont_know}", answer.I_DONT_KNOW)
+    return (SYSTEM_PROMPT.replace("{tools}", tools.describe_tools())
+            .replace("{universities}", names)
+            .replace("{selected}", selected)
+            .replace("{i_dont_know}", answer.I_DONT_KNOW))
 
 
 def parse_reply(text):
@@ -132,36 +147,84 @@ def run_conversation(question, *, system_prompt, history, max_steps, chat, parse
     return result
 
 
-def run_agent(question, history=None):
-    """Answer one question with the tools. Pass result["history"] to ask a follow-up."""
-    recent_history = (history or [])[-2 * config.MAX_HISTORY_TURNS:]
+# What the user sees when the loop stops without an answer (never I_DONT_KNOW: that would be a lie).
+STOP_MESSAGES = {
+    "max_steps": "I needed more steps than allowed to answer this",
+    "timeout": "it took too long",
+    "llm_error": "the language model could not be reached",
+}
+
+
+def unfinished_answer(stopped):
+    reason = STOP_MESSAGES.get(stopped, stopped)
+    return f"Sorry, I could not finish this question: {reason}. Please try again, or ask a shorter question."
+
+
+CITING_TOOLS = {"search_docs", "compare_universities", "admission_score"}  # their results carry chunk ids
+
+
+def run_agent(question, history=None, university=None, chat=None):
+    """Answer one question with the tools. Pass result["history"] to ask a follow-up.
+
+    university: a university the user selected (prefix or name; None = all). search_docs then only
+        searches it (plus GENERAL), and the guardrail refuses when it has no documents.
+    chat: the LLM, chat(messages, log) -> reply text (None = llm.chat_with_retries). Tests pass a fake.
+    Returns a dict with "answer", "sources" (cited chunk ids), "source_urls" ({chunk id: url}),
+    "tools_used", "steps", "stopped", "seconds", "history".
+    """
+    history = history or []
+    recent_history = history[-2 * config.MAX_HISTORY_TURNS:]
+
+    refusal = guardrails.check(question, university)
+    if refusal:
+        log_event("guardrail", question=question, university=university, answer=refusal)
+        return {"question": question, "answer": refusal, "sources": [], "source_urls": {}, "steps": 0,
+                "tools_used": [], "stopped": "guardrail", "seconds": 0,
+                "history": history + [{"role": "user", "content": question},
+                                      {"role": "assistant",
+                                       "content": json.dumps({"answer": refusal}, ensure_ascii=False)}]}
+    prefix = universities.resolve(university) if university else None
 
     def should_stop(started, result):
         if time.monotonic() - started > config.AGENT_TIMEOUT_SECONDS:
             return "timeout"
         return None
 
+    nudged = set()  # each answer problem is pointed out at most once, so the loop always ends
+
+    def answer_guard(action, result, step):
+        problem = guardrails.answer_problem(question, str(action["answer"]), result["tools_used"])
+        if problem and problem[0] not in nudged:
+            nudged.add(problem[0])
+            log_event("answer_guard", step=step, problem=problem[0], answer=action["answer"])
+            return problem[1]
+        return None
+
     def execute_tool(action):
+        # The user's selection wins over the model's filter in search_docs ONLY: compare_universities and
+        # admission_score name their universities on purpose (KSU selected, "compare KSU and KAU" must work).
+        if prefix and action["tool"] == "search_docs":
+            action = {**action, "args": {**action.get("args", {}), "university": prefix}}
         return tools.run_tool(action)
 
     result = run_conversation(
         question,
-        system_prompt=system_prompt(),
+        system_prompt=system_prompt(prefix),
         history=recent_history,
         max_steps=config.MAX_STEPS,
-        chat=lambda messages, log: llm.chat_with_retries(messages, log=log),
+        chat=chat or (lambda messages, log: llm.chat_with_retries(messages, log=log)),
         parse_reply=parse_reply,
         validate_call=tools.validate_call,
         run_tool=execute_tool,
         log_event=log_event,
         should_stop=should_stop,
-        history_for_result=history or [],
-        unfinished_answer=lambda stopped: (
-            f"Sorry, I could not finish this question (stopped: {stopped})."
-        ),
+        answer_guard=answer_guard,
+        history_for_result=history,
+        unfinished_answer=unfinished_answer,
     )
     # Only real chunk ids count as sources. Without a search there is nothing to cite, so the index is not needed.
-    searched = "search_docs" in result["tools_used"]
-    known_ids = {chunk["id"] for chunk in rag.get_store()["chunks"]} if searched else set()
-    result["sources"] = answer.cited_sources(result["answer"], known_ids)
+    searched = CITING_TOOLS & set(result["tools_used"])
+    chunks = {chunk["id"]: chunk for chunk in rag.get_store()["chunks"]} if searched else {}
+    result["sources"] = answer.cited_sources(result["answer"], set(chunks))
+    result["source_urls"] = {chunk_id: chunks[chunk_id]["url"] for chunk_id in result["sources"]}
     return result

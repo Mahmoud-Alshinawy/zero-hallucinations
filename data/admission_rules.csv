@@ -1,0 +1,7 @@
+university,track,hs_weight,qudurat_weight,tahsili_weight,min_score,program,source_file,page,evidence,notes
+IAU,general,30,30,40,,,IAU_acceptance_procedure.txt,,30% Secondary School GPA + 30% General Aptitude Test + 40%,also stated in IAU_admission_terms.txt; competitive admission: no minimum stated
+KSU,direct_admission,30,30,40,,,KSU_admission_criteria.pdf,6,Admission Criteria 30% high school 30% Qudurat 40% Tahsili,same 30/30/40 on PDF pages 6 and 8-12 (printed pages 4 and 6-10); no minimum stated
+KSU,academic_excellence,30,30,40,95,Medicine and Surgery,KSU_admission_criteria.pdf,7,minimum admission score of 95% for the Medicine and Surgery,Academic Excellence program; also on PDF page 14
+KSU,academic_excellence,30,30,40,90,Engineering and Computer Science (academically distinguished),KSU_bachelor_programs_2026_2027.txt,,minimum weighted score of 90% to apply,programs: Electrical Engineering; Mechanical Engineering; Industrial Engineering; Computer Engineering; Computer Science; Software Engineering; Information Systems; Information Technology (also KSU_admission_criteria.pdf page 7)
+KFUPM,primary,0,50,50,,,KFUPM_admission_guide_2026.pdf,3,50% General Aptitude Test (Qudrat) and 50% KFUPM’s Tahsili Test,uses KFUPM's own Tahsili test
+KFUPM,vacancies,10,50,40,,,KFUPM_admission_guide_2026.pdf,3,"(Qudrat), 40% for the General Achievement Test (Tahsili), and 10%",national Tahsili; KFUPM's own Tahsili test is not used here (FAQ on page 7)

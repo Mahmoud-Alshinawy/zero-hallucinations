@@ -75,8 +75,8 @@ READ_ONLY_PATHS = ("data", "eval/questions.json")
 # does not flood the context window. ("python" here becomes sys.executable.)
 CHECKS = {
     "eval": ["python", "eval_runner.py"],
-    "tests": ["python", "-m", "pytest", "-q"],
     "search": ["python", "scripts/check_search.py"],
+    "agent": ["python", "scripts/check_agent.py"],
 }
 
 # A RAG harness should not trust "I changed it, it works". After the last edit, the
@@ -103,7 +103,7 @@ Work like an engineer:
 2. Make one small change at a time: exactly ONE tool call per reply. The harness runs only the first.
    With edit_file, put the whole block you replace in "old", so no old code is left behind.
    Read the function again after editing it.
-3. Run the check the request names; otherwise the one that fits ('eval' or 'tests').
+3. Run the check the request names; otherwise the one that fits ('eval', 'search' or 'agent').
    Read the summary: a FAIL line says what broke.
 4. Repeat until the check passes, then stop and summarize.
 
@@ -312,7 +312,7 @@ TOOLS = {
     },
     "run_check": {
         "function": run_check,
-        "description": "Run a check: 'eval' (the question set) or 'tests'. Run the check the request names, after every edit.",
+        "description": "Run a check: 'eval' (the question set), 'search' (index + filter) or 'agent' (tools + guardrail). Run the check the request names, after every edit.",
         "args": {"name": str},
     },
     "ask_rag": {

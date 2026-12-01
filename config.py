@@ -58,6 +58,7 @@ CORPUS_DIR = ROOT / os.environ.get("CORPUS_DIR", "data/saudi_admissions")
 
 UNIVERSITIES_FILE = ROOT / "data" / "universities.csv"   # prefix,name_en,name_ar,aliases
 SOURCES_FILE = ROOT / "data" / "sources.csv"             # file,university,url,notes
+ADMISSION_RULES_FILE = ROOT / "data" / "admission_rules.csv"  # weights + minimums per university/track
 
 # Multilingual (Arabic + English), 470 MB. It reads at most 128 tokens per chunk: rag.py warns about
 # any chunk that is longer (the rest of it would not be searched).

@@ -262,29 +262,38 @@ def build_index(chunks):
             "settings": _settings(), "over_limit": over}
 
 
-def university_filter(university):
-    """None -> no filter. 'ksu' -> {"university": {"$in": ["KSU", "GENERAL"]}}.
-    A prefix that is not in universities.csv raises ValueError."""
+def university_filter(university, include_general=True):
+    """The Chroma `where` for one university.
+        None                          -> None (no filter)
+        "ksu"                         -> {"university": {"$in": ["KSU", "GENERAL"]}}
+        "ksu", include_general=False  -> {"university": "KSU"}
+        "GENERAL"                     -> {"university": "GENERAL"} (only the rules for all universities)
+    A prefix that is not in universities.csv (and is not GENERAL) raises ValueError."""
     if university is None:
         return None
     prefix = university.strip().upper()
+    if prefix == universities.GENERAL:
+        return {"university": universities.GENERAL}
     known = universities.load()
     if prefix not in known:
         raise ValueError(f"unknown university {university!r}; use one of: {', '.join(known)}")
+    if not include_general:
+        return {"university": prefix}
     return {"university": {"$in": [prefix, universities.GENERAL]}}
 
 
-def search_docs(query, k=None, index=None, university=None):
+def search_docs(query, k=None, index=None, university=None, include_general=True):
     """Find the k chunks closest in meaning to the query, best first.
 
     k: how many (None = config.TOP_K). index: the dict from build_index() (None = get_index()).
-    university: a prefix from universities.csv; only that university's chunks and GENERAL ones count.
+    university: a prefix from universities.csv; only that university's chunks count, plus the GENERAL ones
+    unless include_general=False. university="GENERAL" searches only the GENERAL documents.
     Returns: [{"id", "text", "source", "chunk", "university", "url", "score"}, ...], highest score first.
     "score" is a Python float, 1 - distance (higher = closer in meaning). Fewer than k results can come
     back when the filter leaves fewer chunks.
     """
     k = k or config.TOP_K
-    where = university_filter(university)  # before get_index(): a bad prefix fails fast
+    where = university_filter(university, include_general)  # before get_index(): fails fast
     index = index or get_index()
 
     if index["settings"] != _settings():
@@ -338,6 +347,6 @@ def get_index(rebuild=False):
 get_store = get_index
 
 
-def search(store, query, k=None, university=None):
+def search(store, query, k=None, university=None, include_general=True):
     """search_docs() on a given index."""
-    return search_docs(query, k, index=store, university=university)
+    return search_docs(query, k, index=store, university=university, include_general=include_general)

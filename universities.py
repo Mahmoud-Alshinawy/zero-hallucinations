@@ -10,6 +10,7 @@ The list is never hard-coded: add a university by adding a row to the CSV.
 GENERAL is not a university: it marks documents that apply to all of them (the Qubool rules).
 """
 import csv
+import re
 
 import config
 
@@ -36,3 +37,41 @@ def header(prefix, table=None):
         return GENERAL_HEADER
     row = (table or load())[prefix]
     return f"{row['name_en']} ({prefix}) {row['name_ar']} admission:"
+
+
+def _names(row):
+    """Every way to name one university: its prefix, English and Arabic names and aliases."""
+    return [row["prefix"], row["name_en"], row["name_ar"], *row["aliases"]]
+
+
+def _pattern(name):
+    """Latin names match as whole words ("KAU" never matches inside "KAUST"); Arabic names match
+    anywhere, because Arabic glues prefixes like ب and ل to the next word (بجامعة الملك سعود)."""
+    escaped = re.escape(name)
+    if re.search(r"[A-Za-z]", name):
+        return re.compile(rf"(?<![A-Za-z0-9]){escaped}(?![A-Za-z0-9])", re.IGNORECASE)
+    return re.compile(escaped)
+
+
+def mentioned(text, table=None):
+    """The prefixes of the universities named in a text, in order of first mention. Longest names are
+    matched first and their text is blanked, so a short alias never matches inside a longer name."""
+    table = table or load()
+    names = sorted(((name, prefix) for prefix, row in table.items() for name in _names(row)),
+                   key=lambda pair: -len(pair[0]))
+    found = []
+    for name, prefix in names:
+        for match in _pattern(name).finditer(text):
+            found.append((match.start(), prefix))
+            text = text[:match.start()] + " " * len(match.group()) + text[match.end():]
+    return list(dict.fromkeys(prefix for _, prefix in sorted(found)))
+
+
+def resolve(name, table=None):
+    """A prefix for a university named any way ("ksu", "King Saud University", "جامعة الملك سعود"),
+    or None when the name is not in universities.csv."""
+    table = table or load()
+    if name.strip().upper() in table:
+        return name.strip().upper()
+    found = mentioned(name, table)
+    return found[0] if len(found) == 1 else None

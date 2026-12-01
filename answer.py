@@ -100,16 +100,16 @@ def extract_citations(answer_text, passages):
 
 
 # ---------------------------------------------------------------- the fix: answer() with two layers of honesty
-def answer(question, k=None):
+def answer(question, k=None, university=None):
     """search -> filter -> LLM -> cited answer, or "I don't know". Two layers of honesty:
     layer 1 (this code) skips the LLM when no passage is close enough; layer 2 (the prompt's last rule)
     makes the LLM say I_DONT_KNOW when the passages lack the answer.
 
-    k: how many chunks to search for (None = config.TOP_K).
+    k: how many chunks to search for (None = config.TOP_K). university: limit the search (see rag.search_docs).
     Returns: a dict with exactly these keys (mini_test, diagnose and the chat use them):
         {"answer": str, "citations": [ {"n", "source", "chunk"}, ... ], "passages": [the passages used]}
     """
-    passages = search_docs(question, k)
+    passages = search_docs(question, k, university=university)
     passages = [p for p in passages if p["score"] >= config.MIN_SCORE]
     if not passages:
         return {"answer": I_DONT_KNOW, "citations": [], "passages": []}

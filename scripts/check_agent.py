@@ -1,0 +1,259 @@
+"""
+check_agent.py - checks for the Phase B tools, the guardrail and the agent loop. No API calls: the LLM is
+replaced by a scripted fake, so every run gives the same result. Plain PASS/FAIL, exit code 1 on any FAIL.
+
+    python scripts/check_agent.py
+
+For a run against the real LLM, use scripts/smoke_live.py (costs API calls, not in harness CHECKS).
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import agent  # noqa: E402
+import answer  # noqa: E402
+import config  # noqa: E402
+import rag  # noqa: E402
+import tools  # noqa: E402
+
+failures = []
+
+
+def check(name, ok, detail=""):
+    print(f"{'PASS' if ok else 'FAIL'}  {name}" + (f"  ({detail})" if detail else ""))
+    if not ok:
+        failures.append(name)
+
+
+def fake_chat(replies):
+    """A fake LLM: returns the scripted replies in order. A reply may be a function of the messages."""
+    seen = []
+
+    def chat(messages, log=None):
+        seen.append(messages[-1]["content"])
+        reply = replies[min(len(seen), len(replies)) - 1]
+        reply = reply(messages) if callable(reply) else reply
+        if isinstance(reply, Exception):
+            raise reply
+        return reply if isinstance(reply, str) else json.dumps(reply)
+
+    chat.seen = seen
+    return chat
+
+
+def no_llm(messages, log=None):
+    raise AssertionError("the LLM must not be called")
+
+
+def readable(text):
+    return isinstance(text, str) and text.strip() and "Traceback" not in text
+
+
+def check_validate_call():
+    v = tools.validate_call
+    base = {"university": "KSU", "high_school": 90, "qudurat": 80, "tahsili": 85}
+    check("validate: required args only", v({"tool": "admission_score", "args": base}) is None)
+    check("validate: optional args given", v({"tool": "admission_score",
+                                             "args": {**base, "track": "direct_admission", "program": "Nursing"}}) is None)
+    check("validate: optional arg null", v({"tool": "search_docs", "args": {"query": "x", "university": None}}) is None)
+    check("validate: float accepted for a number", v({"tool": "admission_score", "args": {**base, "qudurat": 80.5}}) is None)
+    error = v({"tool": "admission_score", "args": {**base, "qudurat": True}})
+    check("validate: bool rejected for a number", error == '"qudurat" must be a number', error)
+    error = v({"tool": "admission_score", "args": {**base, "program": 3}})
+    check("validate: wrong optional type", error == '"program" must be a str', error)
+    error = v({"tool": "search_docs", "args": {"query": "x", "uni": "KSU"}})
+    check("validate: unknown arg", error == "unknown argument(s): uni", error)
+    error = v({"tool": "compare_universities", "args": {"topic": "x"}})
+    check("validate: missing required arg", error == "missing argument(s): universities", error)
+
+
+def check_admission_score():
+    s = tools.admission_score
+    cases = [
+        (dict(university="IAU", track="general"), (90, 80, 85),
+         ["= 85%: competitive, no stated minimum", "IAU_acceptance_procedure.txt", "cite as [IAU_acceptance_procedure.txt#"]),
+        (dict(university="KSU", track="direct_admission"), (90, 80, 85),
+         ["= 85%: competitive, no stated minimum", "KSU_admission_criteria.pdf, page 6", "cite as [KSU_admission_criteria.txt#"]),
+        (dict(university="KSU", track="academic_excellence", program="Medicine and Surgery"), (95, 90, 92),
+         ["(Medicine and Surgery)", "= 92.3%: min 95% -> FAIL", "page 7"]),
+        (dict(university="KSU", track="academic_excellence", program="Computer Science"), (98, 95, 96),
+         ["(Engineering and Computer Science (academically distinguished))", "= 96.3%: min 90% -> PASS",
+          "cite as [KSU_bachelor_programs_2026_2027.txt#"]),
+        (dict(university="KFUPM", track="primary"), (99, 80, 70), ["= 75%", "uses KFUPM's own Tahsili test", "page 3"]),
+        (dict(university="KFUPM", track="Vacancies"), (90, 80, 70), ["= 77%", "national Tahsili"]),
+        (dict(university="King Saud University", track="direct admission"), (100, 100, 100), ["KSU direct_admission", "= 100%"]),
+    ]
+    for kwargs, (hs, q, t), expected in cases:
+        out = s(high_school=hs, qudurat=q, tahsili=t, **kwargs)
+        missing = [e for e in expected if e not in out]
+        check(f"admission_score {kwargs}", not missing, f"missing {missing}" if missing else out.splitlines()[0])
+
+    # no track: every rule for the program
+    out = s("KSU", 95, 90, 92, program="Medicine")
+    lines = [line for line in out.splitlines() if not line.startswith("  ")]
+    check("admission_score KSU Medicine, no track -> 2 rules", len(lines) == 2
+          and "KSU direct_admission: " in lines[0] and "competitive, no stated minimum" in lines[0]
+          and "(Medicine and Surgery)" in lines[1] and "min 95% -> FAIL" in lines[1], " / ".join(lines))
+    out = s("KSU", 90, 80, 85, program="Nursing")
+    lines = [line for line in out.splitlines() if not line.startswith("  ")]
+    check("admission_score KSU Nursing, no track -> direct admission only",
+          len(lines) == 1 and "direct_admission" in lines[0], " / ".join(lines))
+    out = s("KSU", 98, 95, 96, program="Software Engineering")
+    check("admission_score KSU Software Engineering -> 90% rule too", "min 90% -> PASS" in out
+          and "Medicine" not in out, out.splitlines()[-1])
+
+    out = s("KAU", 90, 80, 85)
+    check("admission_score KAU -> no rule found", out.startswith("no rule found") and "no rules at all for KAU" in out, out)
+    out = s("KFUPM", 90, 80, 85, track="sat")
+    check("admission_score KFUPM sat -> no rule + known tracks", "known tracks for KFUPM: primary, vacancies" in out, out)
+    out = s("KSU", 90, 80, 85, track="academic_excellence", program="Nursing")
+    check("admission_score KSU excellence Nursing -> no rule", out.startswith("no rule found"), out)
+    out = s("XYZ", 90, 80, 85)
+    check("admission_score unknown university", out.startswith("unknown university"), out)
+    out = s("KSU", 120, 80, 85)
+    check("admission_score score over 100", "between 0 and 100" in out, out)
+
+
+def check_evidence():
+    """Every rule's evidence phrase must be in a chunk of its own document: that chunk is what gets cited."""
+    chunks = rag.get_store()["chunks"]
+    for rule in tools.load_rules():
+        chunk_id = tools.evidence_chunk(rule, chunks)
+        check(f"evidence {rule['university']}/{rule['track']}/{rule['program'] or '-'}", chunk_id is not None,
+              chunk_id or f"{rule['evidence']!r} not found in {rule['source_file']}")
+
+
+def check_search_and_compare():
+    store = rag.get_store()
+    every = store["collection"].count()
+    found = {hit["university"] for hit in rag.search(store, "admission", every, university="KSU", include_general=False)}
+    check("rag include_general=False -> only KSU", found == {"KSU"}, sorted(found))
+    found = {hit["university"] for hit in rag.search(store, "admission", every, university="GENERAL")}
+    check("rag university=GENERAL -> only GENERAL", found == {"GENERAL"}, sorted(found))
+
+    out = tools.search_docs("admission requirements", university="KAUST")
+    check("search_docs tool KAUST -> refusal", out.startswith(answer.I_DONT_KNOW), out)
+
+    sections = tools.compare(["KSU", "KAUST", "kfupm"], "English test requirement")
+    by_uni = {section["university"]: section for section in sections}
+    check("compare: 3 columns + GENERAL", list(by_uni) == ["KSU", "KAUST", "KFUPM", "GENERAL"], list(by_uni))
+    check("compare: KSU column only KSU chunks", by_uni["KSU"]["hits"] and
+          all(h["university"] == "KSU" for h in by_uni["KSU"]["hits"]))
+    check("compare: KFUPM column only KFUPM chunks", by_uni["KFUPM"]["hits"] and
+          all(h["university"] == "KFUPM" for h in by_uni["KFUPM"]["hits"]))
+    check("compare: KAUST column says no documents, no hits",
+          by_uni["KAUST"]["note"] == "no documents for King Abdullah University of Science and Technology"
+          and not by_uni["KAUST"]["hits"], by_uni["KAUST"]["note"])
+    check("compare: GENERAL section only GENERAL chunks",
+          all(h["university"] == "GENERAL" for h in by_uni["GENERAL"]["hits"]))
+    text = tools.compare_universities(["KSU", "KAUST"], "English test requirement")
+    kaust_block = text.split("== KAUST")[1].split("\n\n== ")[0]
+    check("compare_universities: KAUST block has no passages", "[" not in kaust_block, kaust_block.strip())
+
+
+def check_agent_loop():
+    # 1. a forced tool error: the model sees the error and still gives a readable answer
+    original = tools.TOOLS["calculator"]["function"]
+
+    def broken(expression):
+        raise RuntimeError("forced failure")
+
+    tools.TOOLS["calculator"]["function"] = broken
+    try:
+        chat = fake_chat([{"tool": "calculator", "args": {"expression": "1 + 1"}},
+                          {"answer": "The calculator failed, so I cannot give the number."}])
+        result = agent.run_agent("What is 1 + 1?", chat=chat)
+        check("forced tool error reaches the model", "Error from calculator: forced failure" in chat.seen[1])
+        check("forced tool error -> readable answer", result["stopped"] == "answer" and readable(result["answer"]),
+              result["answer"])
+        # the same broken tool, and a model that never stops calling it
+        result = agent.run_agent("What is 1 + 1?", chat=fake_chat([{"tool": "calculator", "args": {"expression": "1"}}]))
+        check("step limit -> readable answer", result["stopped"] == "max_steps" and result["steps"] == config.MAX_STEPS
+              and result["answer"].startswith("Sorry, I could not finish this question"), result["answer"])
+    finally:
+        tools.TOOLS["calculator"]["function"] = original
+
+    # 2. the LLM itself fails
+    result = agent.run_agent("Hello?", chat=fake_chat([ConnectionError("offline")]))
+    check("LLM error -> readable answer", result["stopped"] == "llm_error" and readable(result["answer"]),
+          result["answer"])
+
+    # 3. the guardrail: no LLM call, no search
+    for question, university in [("What GPA does KAUST require?", None),
+                                 ("ما شروط القبول في جامعة الملك عبدالله للعلوم والتقنية؟", None),
+                                 ("What are the admission requirements?", "KAUST"),
+                                 ("What are the admission requirements?", "XYZ")]:
+        result = agent.run_agent(question, university=university, chat=no_llm)
+        ok = (result["answer"].startswith(answer.I_DONT_KNOW) and "I only have documents for" in result["answer"]
+              and result["tools_used"] == [] and result["stopped"] == "guardrail")
+        check(f"guardrail: {question[:40]!r} university={university}", ok, result["answer"])
+    result = agent.run_agent("Compare KSU and KAUST", chat=fake_chat([{"answer": "x"}]))
+    check("guardrail lets a KSU + KAUST question through", result["stopped"] == "answer")
+
+    # 4. a selected university wins over the model's own filter; cited sources get urls
+    def cite_first(messages):
+        first_id = messages[-1]["content"].split("[", 1)[1].split("]", 1)[0]
+        return {"answer": f"See [{first_id}]."}
+
+    chat = fake_chat([{"tool": "search_docs", "args": {"query": "admission requirements", "university": "KFUPM"}},
+                      cite_first])
+    result = agent.run_agent("What are the admission requirements?", university="KSU", chat=chat)
+    ids = [part.split("]")[0] for part in chat.seen[1].split("[")[1:]]
+    check("selected university overrides the model's filter",
+          ids and all(i.startswith(("KSU_", "GENERAL_")) for i in ids), ids)
+    # 5. ...but NOT in compare_universities: with KSU selected, "compare KSU and KAU" still shows KAU
+    chat = fake_chat([{"tool": "compare_universities", "args": {"universities": ["KSU", "KAU"], "topic": "admission requirements"}},
+                      {"answer": "done"}])
+    selected = agent.run_agent("Compare KSU and KAU admission requirements", university="KSU", chat=chat)
+    kau_block = chat.seen[1].split("== KAU:")[1].split("\n\n== ")[0] if "== KAU:" in chat.seen[1] else ""
+    check("selected KSU does not filter compare_universities", "[KAU_" in kau_block, kau_block[:80])
+
+    # 6. the answer guard: a multi-university question must use compare_universities; "no documents for"
+    #    is only allowed for universities that really have none. Each problem is pointed out once.
+    chat = fake_chat([{"answer": "no documents for KAUST"},
+                      {"tool": "compare_universities", "args": {"universities": ["KSU", "KAUST"], "topic": "admission"}},
+                      {"answer": "KSU: see the passages; no documents for KAUST."}])
+    guarded = agent.run_agent("Compare KSU and KAUST", chat=chat)
+    check("answer guard: compare question -> compare_universities called",
+          "compare_universities" in chat.seen[1] and guarded["tools_used"] == ["compare_universities"]
+          and guarded["stopped"] == "answer", guarded["tools_used"])
+    chat = fake_chat([{"answer": "no documents for King Abdulaziz University (KAU)"}, {"answer": answer.I_DONT_KNOW}])
+    guarded = agent.run_agent("Does KAU count STEP?", chat=chat)
+    check("answer guard: 'no documents for KAU' is sent back", "You do have documents for KAU" in chat.seen[1]
+          and guarded["answer"] == answer.I_DONT_KNOW, chat.seen[1][:60])
+    chat = fake_chat([{"answer": "no documents for KAU"}])
+    guarded = agent.run_agent("Does KAU count STEP?", chat=chat)
+    check("answer guard: points a problem out only once", guarded["stopped"] == "answer" and guarded["steps"] == 2,
+          f"steps={guarded['steps']}")
+
+    # 7. admission_score's "cite as" id becomes a source with a url
+    def cite_score(messages):
+        chunk_id = messages[-1]["content"].split("cite as [", 1)[1].split("]", 1)[0]
+        return {"answer": f"Your score is 92.3% [{chunk_id}]."}
+
+    scored = agent.run_agent("KSU Medicine with 95/90/92?", chat=fake_chat([
+        {"tool": "admission_score", "args": {"university": "KSU", "high_school": 95, "qudurat": 90, "tahsili": 92,
+                                             "program": "Medicine"}}, cite_score]))
+    check("admission_score citation -> source_urls", len(scored["source_urls"]) == 1
+          and list(scored["source_urls"].values())[0].startswith("https://"), scored["source_urls"])
+
+    urls = result["source_urls"]
+    check("source_urls has a url for every cited source", result["sources"] and set(urls) == set(result["sources"])
+          and all(u.startswith("https://") for u in urls.values()), urls)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    config.VERBOSE = False
+    check_validate_call()
+    check_admission_score()
+    check_evidence()
+    check_search_and_compare()
+    check_agent_loop()
+    print(f"{'ALL PASSED' if not failures else 'FAILED: ' + ', '.join(failures)}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
