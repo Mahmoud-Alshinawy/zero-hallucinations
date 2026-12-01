@@ -5,6 +5,7 @@ check_search.py - checks for the index and the university filter. Plain PASS/FAI
 
 Needs the clean corpus first (python scripts/prepare_corpus.py).
 """
+import csv
 import sys
 from pathlib import Path
 
@@ -35,6 +36,31 @@ def main():
     check("2 index builds", every > 0, f"{every} chunks")
     check("2 no chunk over the token limit", not index["over_limit"], f"{len(index['over_limit'])} over")
 
+    # 2b. every evidence quote of the admission rules survives cleaning word for word and sits in ONE chunk
+    # (admission_score cites it; a quote cut across two chunks cannot be shown as one source)
+    for rules in ("admission_rules.csv", "admission_rules_pending.csv"):
+        path = rag.config.ROOT / "data" / rules
+        if not path.exists():
+            continue
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = [row for row in csv.DictReader(f) if row.get("evidence", "").strip()]
+        missing = []
+        for row in rows:
+            source = Path(row["source_file"]).stem + ".txt"  # raw name -> corpus name
+            quote = " ".join(row["evidence"].split())
+            if not any(c["source"] == source and quote in " ".join(c["text"].split()) for c in index["chunks"]):
+                missing.append(f"{source}: {quote}")
+        check(f"2b {rules}: every evidence quote inside one chunk", not missing,
+              f"{len(rows) - len(missing)} of {len(rows)}" + "".join(f"\n        MISSING {m}" for m in missing))
+
+    # The demo exposed fragmented weights even though a different copy survived for the score tool.
+    formula = "Admission Criteria 30% high school 30% Qudurat 40% Tahsili"
+    question = "What is the weighted score formula at King Saud University?"
+    for university in (None, "KSU"):
+        hits = rag.search_docs(question, index=index, university=university)
+        matching = [hit["id"] for hit in hits if hit["university"] == "KSU" and formula in hit["text"]]
+        check(f"2c KSU formula in top 4 ({university or 'all universities'})", bool(matching), matching)
+
     # 3. the filter: one university + GENERAL, never another university
     query = "admission requirements"
     found = {hit["university"] for hit in rag.search_docs(query, k=every, index=index, university="KSU")}
@@ -60,6 +86,30 @@ def main():
     step = [hit["id"] for hit in hits if hit["university"] == "KAU" and "STEP" in hit["text"]]
     check("5 STEP question (KAU) -> KAU chunk with STEP in top 4", bool(step), f"{step or 'none'}")
     show(hits)
+
+    # 5b. the university name in the query must not drown the question (live bug: the name matched every
+    # KAU header equally, so the STEP chunk ranked 13th). With a filter, names are stripped from the query.
+    stripped = rag.strip_university_names("STEP جامعة الملك عبدالعزيز", "KAU")
+    check("5b university name stripped from the query", stripped == "STEP", repr(stripped))
+    hits = rag.search_docs("هل تحسب درجة اختبار STEP في جامعة الملك عبدالعزيز؟", index=index, university="KAU")
+    step = [hit["id"] for hit in hits if hit["university"] == "KAU" and "STEP" in hit["text"]]
+    check("5b Arabic STEP question (KAU) -> KAU STEP chunk in top 4", bool(step), f"{step or 'none'}")
+    show(hits)
+    # Once the name is gone the live query is one word ("STEP"), weak for any embedding model. Keyword
+    # scoring fixes it, but rag.BM25_WEIGHT is off by default (it lost on the test set): INFO, both ways.
+    current = rag.BM25_WEIGHT
+    for weight in (current, 0.3):
+        rag.BM25_WEIGHT = weight
+        hits = rag.search_docs("STEP جامعة الملك عبدالعزيز", k=20, index=index, university="KAU")
+        rank = next((i for i, hit in enumerate(hits, 1) if "STEP" in hit["text"]), None)
+        print(f"INFO  5b live query 'STEP جامعة الملك عبدالعزيز' (KAU), BM25_WEIGHT={weight} -> STEP chunk at rank {rank}")
+    rag.BM25_WEIGHT = 0.3
+    hits = rag.search_docs("admission requirements", k=50, index=index, university="KSU")
+    found = {hit["university"] for hit in hits}
+    check("5b hybrid search keeps the KSU filter and the vector score",
+          found <= {"KSU", universities.GENERAL} and all(-1 <= hit["score"] <= 1 for hit in hits),
+          f"got {sorted(found)}")
+    rag.BM25_WEIGHT = current
 
     # 6. three chunks with their header and metadata
     print("\n6 sample chunks")

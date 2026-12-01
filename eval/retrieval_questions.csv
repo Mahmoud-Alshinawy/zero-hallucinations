@@ -1,25 +1,47 @@
-question,university,expected_file,expected_text
-What is the minimum STEP score for KFUPM?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,minimum score of 65 on the STEP
-What SAT score do I need for the KFUPM SAT track?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,1350
-Who can apply to the KFUPM Olympiad track?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,International Olympiad|International Science Olympiads
-What are the weights in the KFUPM Vacancies Admission Track?,KFUPM,KFUPM_admission_guide_2026.txt,10% for high school performance
-When is the KFUPM Tahsili test held?,KFUPM,KFUPM_admission_guide_2026.txt,December 15th
-ما هي نسبة اختبار القدرات في المسار الأساسي بجامعة البترول؟,KFUPM,KFUPM_admission_guide_2026.txt,50% General Aptitude Test (Qudrat)
-How long do I have to confirm my major at KFUPM?,KFUPM,KFUPM_admission_guide_2026.txt,within 24 hours
-What is the minimum admission score for Medicine at KSU?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,95%
-What GPA must Academic Excellence students keep at KSU?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,4.00 out of 5.00|4 out of 5|4.0 out of 5
-Can Business Administration track students join health colleges at KSU?,KSU,KSU_admission_criteria.txt,not allowed to enroll in scientific or health colleges
-How old can my high school certificate be for KSU Medicine?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,College of Medicine
-Is Midwifery at KSU open to male students?,KSU,KSU_bachelor_programs_2026_2027.txt|KSU_admission_criteria.txt,Science in Midwifery
-هل يتاح تخصص اللغة اليابانية للطالبات في جامعة الملك سعود؟,KSU,KSU_bachelor_programs_2026_2027.txt|KSU_admission_criteria.txt,Japanese Language and Translation
-ما هي شروط القبول العامة في جامعة الملك عبدالعزيز؟,KAU,KAU_admission_guide_1448.txt,شروط القبول العامة
-Does KAU count the STEP test in the weighted score?,KAU,KAU_admission_guide_1448.txt,STEP
-كم مرة يمكن للطالب القبول في الجامعة؟,KAU,KAU_admission_guide_1448.txt,أكثر من فرصتين للقبول|رقمين جامعيين
-How old can my high school certificate be at KAU?,KAU,KAU_admission_guide_1448.txt,مضى عليها أكثر من خمس سنوات
-How are applicants with severe hearing disability ranked at KAU?,KAU,KAU_admission_guide_1448.txt,الإعاقة السمعية الشديدة بناء على نسبة الثانوية
-What is the weighted average formula at IAU?,IAU,IAU_admission_terms.txt|IAU_acceptance_procedure.txt,40% of Achievement Test|40% Standard Achievement
-How many preferences can I choose at IAU?,IAU,IAU_acceptance_procedure.txt,12 preferences
-Which IAU programs need a personal interview?,IAU,IAU_admission_terms.txt,College of Sharia and Law
-هل يمكنني تعديل رغباتي بعد انتهاء فترة التقديم في جامعة الإمام عبدالرحمن؟,IAU,IAU_acceptance_procedure.txt,cannot modify the preferences
-What are the steps to apply on the unified admission platform?,,GENERAL_qubool_unified_admission.txt,carefully arrange your preferences
-What happens if I do not confirm my admission on Qubool?,,GENERAL_qubool_unified_admission.txt,failure to confirm forfeits
+question,university,expected_file,expected_text,kind
+What is the minimum STEP score for KFUPM?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,minimum score of 65 on the STEP,question
+What SAT score do I need for the KFUPM SAT track?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,1350,question
+Who can apply to the KFUPM Olympiad track?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,International Olympiad|International Science Olympiads,question
+What are the weights in the KFUPM Vacancies Admission Track?,KFUPM,KFUPM_admission_guide_2026.txt,10% for high school performance,question
+When is the KFUPM Tahsili test held?,KFUPM,KFUPM_admission_guide_2026.txt,December 15th,question
+ما هي نسبة اختبار القدرات في المسار الأساسي بجامعة البترول؟,KFUPM,KFUPM_admission_guide_2026.txt,50% General Aptitude Test (Qudrat),question
+How long do I have to confirm my major at KFUPM?,KFUPM,KFUPM_admission_guide_2026.txt,within 24 hours,question
+What is the minimum admission score for Medicine at KSU?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,95%,question
+What GPA must Academic Excellence students keep at KSU?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,4.00 out of 5.00|4 out of 5|4.0 out of 5,question
+Can Business Administration track students join health colleges at KSU?,KSU,KSU_admission_criteria.txt,not allowed to enroll in scientific or health colleges,question
+How old can my high school certificate be for KSU Medicine?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,College of Medicine,question
+Is Midwifery at KSU open to male students?,KSU,KSU_bachelor_programs_2026_2027.txt|KSU_admission_criteria.txt,Science in Midwifery,question
+هل يتاح تخصص اللغة اليابانية للطالبات في جامعة الملك سعود؟,KSU,KSU_bachelor_programs_2026_2027.txt|KSU_admission_criteria.txt,Japanese Language and Translation,question
+ما هي شروط القبول العامة في جامعة الملك عبدالعزيز؟,KAU,KAU_admission_guide_1448.txt,شروط القبول العامة,question
+Does KAU count the STEP test in the weighted score?,KAU,KAU_admission_guide_1448.txt,STEP,question
+كم مرة يمكن للطالب القبول في الجامعة؟,KAU,KAU_admission_guide_1448.txt,أكثر من فرصتين للقبول|رقمين جامعيين,question
+How old can my high school certificate be at KAU?,KAU,KAU_admission_guide_1448.txt,مضى عليها أكثر من خمس سنوات,question
+How are applicants with severe hearing disability ranked at KAU?,KAU,KAU_admission_guide_1448.txt,الإعاقة السمعية الشديدة بناء على نسبة الثانوية,question
+What is the weighted average formula at IAU?,IAU,IAU_admission_terms.txt|IAU_acceptance_procedure.txt,40% of Achievement Test|40% Standard Achievement,question
+How many preferences can I choose at IAU?,IAU,IAU_acceptance_procedure.txt,12 preferences,question
+Which IAU programs need a personal interview?,IAU,IAU_admission_terms.txt,College of Sharia and Law,question
+هل يمكنني تعديل رغباتي بعد انتهاء فترة التقديم في جامعة الإمام عبدالرحمن؟,IAU,IAU_acceptance_procedure.txt,cannot modify the preferences,question
+What are the steps to apply on the unified admission platform?,,GENERAL_qubool_unified_admission.txt,carefully arrange your preferences,question
+What happens if I do not confirm my admission on Qubool?,,GENERAL_qubool_unified_admission.txt,failure to confirm forfeits,question
+"What weights does KFUPM use for high school, Qudurat and Tahsili in the Vacancies track?",KFUPM,KFUPM_admission_guide_2026.txt,10% for high school performance,question
+KFUPM Vacancies Admission Track weights,KFUPM,KFUPM_admission_guide_2026.txt,10% for high school performance,agent_query
+How long do I have to confirm my KFUPM major after admission?,KFUPM,KFUPM_admission_guide_2026.txt,within 24 hours,question
+confirm major KFUPM,KFUPM,KFUPM_admission_guide_2026.txt,within 24 hours,agent_query
+how long confirm major,KFUPM,KFUPM_admission_guide_2026.txt,within 24 hours,agent_query
+STEP جامعة الملك عبدالعزيز,KAU,KAU_admission_guide_1448.txt,(STEP),agent_query
+اختبار STEP في القبول جامعة الملك عبدالعزيز,KAU,KAU_admission_guide_1448.txt,(STEP),agent_query
+STEP,KAU,KAU_admission_guide_1448.txt,(STEP),agent_query
+high school certificate age limit,KAU,KAU_admission_guide_1448.txt|GENERAL_qubool_unified_admission.txt,مضى عليها أكثر من خمس سنوات|No more than five years,agent_query
+minimum STEP score KFUPM,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,minimum score of 65 on the STEP,agent_query
+KFUPM SAT track score,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,1350,agent_query
+KFUPM Tahsili test date,KFUPM,KFUPM_admission_guide_2026.txt,December 15th,agent_query
+نسبة اختبار القدرات المسار الأساسي جامعة البترول,KFUPM,KFUPM_admission_guide_2026.txt,50% General Aptitude Test (Qudrat),agent_query
+Academic Excellence GPA KSU,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,4.00 out of 5.00|4 out of 5|4.0 out of 5,agent_query
+Business Administration track health colleges KSU,KSU,KSU_admission_criteria.txt,not allowed to enroll in scientific or health colleges,agent_query
+KSU weights high school Qudurat Tahsili,KSU,KSU_admission_criteria.txt,30% General Aptitude Test (Qudurat),agent_query
+minimum admission score Medicine,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,95%,agent_query
+number of preferences IAU,IAU,IAU_acceptance_procedure.txt,12 preferences,agent_query
+weighted average formula IAU,IAU,IAU_admission_terms.txt|IAU_acceptance_procedure.txt,40% of Achievement Test|40% Standard Achievement,agent_query
+تعديل رغبات بعد انتهاء فترة التقديم,IAU,IAU_acceptance_procedure.txt,cannot modify the preferences,agent_query
+not confirm admission on Qubool,,GENERAL_qubool_unified_admission.txt,failure to confirm forfeits,agent_query
+كم مرة يمكن للطالب القبول في الجامعة,,KAU_admission_guide_1448.txt,أكثر من فرصتين للقبول|رقمين جامعيين,agent_query

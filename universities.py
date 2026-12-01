@@ -31,11 +31,56 @@ def prefix_of(source):
     return source.split("_", 1)[0]
 
 
-def header(prefix, table=None):
-    """The line put in front of every chunk of this university's documents."""
+HEADER_STYLES = ("full", "short", "none")
+HEADER_STYLE = "full"  # chosen by the Phase D header experiment (scripts/chunk_experiment.py --headers)
+
+# Documents whose chunks need a header that says what they are, not just whose they are.
+FILE_HEADERS = {
+    # a bare table of dates: without this, nothing in its chunk says it is the application schedule
+    "GENERAL_unified_dates_2026_1447.txt":
+        "Unified admission platform (Qubool) application schedule, cycle 2026/1447 مواعيد القبول الموحد:",
+    # Keep the older-cycle label on every passage from these sources.
+    "KFU_admission_conditions_1442.txt":
+        "King Faisal University (KFU) جامعة الملك فيصل admission (older cycle 1442 AH):",
+    "NU_admission_guide_1447.txt":
+        "Najran University (NU) جامعة نجران admission (older cycle 1447 AH):",
+    "PSAU_admission_criteria_1447.txt":
+        "Prince Sattam bin Abdulaziz University (PSAU) جامعة الأمير سطام بن عبدالعزيز admission (older cycle 1447 AH):",
+    "PSAU_admission_guide_1447.txt":
+        "Prince Sattam bin Abdulaziz University (PSAU) جامعة الأمير سطام بن عبدالعزيز admission (older cycle 1447 AH):",
+    "UB_admission_policies_1439.txt":
+        "University of Bisha (UB) جامعة بيشة admission (older cycle 1439 AH):",
+    "UHB_admission_criteria_1445.txt":
+        "University of Hafr Al Batin (UHB) جامعة حفر الباطن admission (older cycle 1445 AH):",
+    "UOH_admission_faq_1446.txt":
+        "University of Ha'il (UOH) جامعة حائل admission (older cycle 1446 AH):",
+    "UT_undergraduate_admission_1446.txt":
+        "University of Tabuk (UT) جامعة تبوك admission (older cycle 1446 AH):",
+}
+
+
+def header(prefix, table=None, style=None, source=None):
+    """The line put in front of every chunk of this university's documents.
+
+    style (None = HEADER_STYLE):
+        "full"  -> 'King Saud University (KSU) جامعة الملك سعود admission:'
+        "short" -> 'KSU جامعة الملك سعود:'  (prefix + official Arabic name; aliases can be old names)
+        "none"  -> ''
+    GENERAL documents get GENERAL_HEADER unless the style is "none".
+    source: a corpus file name; one listed in FILE_HEADERS gets its own header (unless the style is "none").
+    """
+    style = style or HEADER_STYLE
+    if style not in HEADER_STYLES:
+        raise ValueError(f"unknown header style {style!r}; use one of: {', '.join(HEADER_STYLES)}")
+    if style == "none":
+        return ""
+    if source in FILE_HEADERS:
+        return FILE_HEADERS[source]
     if prefix == GENERAL:
         return GENERAL_HEADER
     row = (table or load())[prefix]
+    if style == "short":
+        return f"{prefix} {row['name_ar']}:"
     return f"{row['name_en']} ({prefix}) {row['name_ar']} admission:"
 
 
