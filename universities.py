@@ -31,11 +31,29 @@ def prefix_of(source):
     return source.split("_", 1)[0]
 
 
-def header(prefix, table=None):
-    """The line put in front of every chunk of this university's documents."""
+HEADER_STYLES = ("full", "short", "none")
+HEADER_STYLE = "full"  # chosen by the Phase D header experiment (scripts/chunk_experiment.py --headers)
+
+
+def header(prefix, table=None, style=None):
+    """The line put in front of every chunk of this university's documents.
+
+    style (None = HEADER_STYLE):
+        "full"  -> 'King Saud University (KSU) جامعة الملك سعود admission:'
+        "short" -> 'KSU جامعة الملك سعود:'  (prefix + official Arabic name; aliases can be old names)
+        "none"  -> ''
+    GENERAL documents get GENERAL_HEADER unless the style is "none".
+    """
+    style = style or HEADER_STYLE
+    if style not in HEADER_STYLES:
+        raise ValueError(f"unknown header style {style!r}; use one of: {', '.join(HEADER_STYLES)}")
+    if style == "none":
+        return ""
     if prefix == GENERAL:
         return GENERAL_HEADER
     row = (table or load())[prefix]
+    if style == "short":
+        return f"{prefix} {row['name_ar']}:"
     return f"{row['name_en']} ({prefix}) {row['name_ar']} admission:"
 
 

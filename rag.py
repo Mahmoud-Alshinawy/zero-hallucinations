@@ -185,7 +185,7 @@ def make_chunks(documents):
                 "chunk": number,
                 "university": doc["university"],
                 "url": doc["url"],
-                "text": f"{header} {body}",
+                "text": f"{header} {body}" if header else body,
             })
 
     return chunks
@@ -382,7 +382,8 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
 
 # ---------------------------------------------------------------- one shared index
 def _settings():
-    return (config.CHUNK_SIZE, config.CHUNK_OVERLAP, config.EMBEDDING_MODEL, str(config.CORPUS_DIR))
+    return (config.CHUNK_SIZE, config.CHUNK_OVERLAP, config.EMBEDDING_MODEL, str(config.CORPUS_DIR),
+            universities.HEADER_STYLE)
 
 
 def build_store(documents=None):
