@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import agent  # noqa: E402
 import answer  # noqa: E402
 import config  # noqa: E402
+import guardrails  # noqa: E402
+import llm  # noqa: E402
 import rag  # noqa: E402
 import tools  # noqa: E402
 
@@ -242,6 +244,137 @@ def check_agent_loop():
     check("source_urls has a url for every cited source", result["sources"] and set(urls) == set(result["sources"])
           and all(u.startswith("https://") for u in urls.values()), urls)
 
+    # 8. the confirm guard: "..., right?" answered "Yes" is sent back once; a plain question's "Yes" is not
+    chat = fake_chat([{"answer": "Yes, 90% for all programs."}, {"answer": "No, only some programs need 90%."}])
+    confirmed = agent.run_agent("KSU requires a 90% weighted score for all programs, right?", chat=chat)
+    check("confirm guard: 'right?' + 'Yes' is sent back", "Before confirming" in chat.seen[1]
+          and confirmed["answer"].startswith("No"), confirmed["answer"])
+    for question in ("هل صحيح أن جامعة الملك سعود تشترط 90%؟", "Is it true that KFUPM's STEP minimum is 70?",
+                     "KFUPM needs 65 on STEP, correct?"):
+        check(f"confirm guard detects {question[:30]!r}",
+              guardrails.answer_problem(question, "Yes.", ["search_docs"]) is not None)
+    chat = fake_chat([{"answer": "Yes, KSU offers Midwifery."}])
+    plain = agent.run_agent("Does KSU offer Midwifery?", chat=chat)
+    check("confirm guard: a plain question's 'Yes' stands", plain["steps"] == 1 and plain["stopped"] == "answer")
+    chat = fake_chat([{"answer": "Yes, 90% for all."}])
+    stubborn = agent.run_agent("KSU requires 90% for all programs, right?", chat=chat)
+    check("confirm guard: points it out only once", stubborn["stopped"] == "answer" and stubborn["steps"] == 2)
+
+
+def check_empty_reply():
+    """An empty or None LLM reply must end as a readable llm_error, never a TypeError."""
+    from types import SimpleNamespace
+
+    class FakeClient:
+        def __init__(self, response):
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=lambda **kwargs: response))
+
+    def reply(choices):
+        return SimpleNamespace(choices=choices, error=None)
+
+    empty_replies = {"choices None": reply(None), "choices []": reply([]),
+                     "content None": reply([SimpleNamespace(message=SimpleNamespace(content=None))]),
+                     "content blank": reply([SimpleNamespace(message=SimpleNamespace(content="  "))])}
+    original_client, original_sleep, original_retries = llm.get_client, llm.time.sleep, config.LLM_MAX_RETRIES
+    llm.time.sleep = lambda seconds: None
+    config.LLM_MAX_RETRIES = 1
+    try:
+        for name, response in empty_replies.items():
+            llm.get_client = lambda response=response: FakeClient(response)
+            try:
+                llm.chat([{"role": "user", "content": "hi"}])
+                raised = None
+            except Exception as error:
+                raised = error
+            check(f"empty reply ({name}) -> EmptyReplyError", isinstance(raised, llm.EmptyReplyError), repr(raised))
+        retries = []
+        try:
+            llm.chat_with_retries([{"role": "user", "content": "hi"}], log=retries.append)
+        except llm.EmptyReplyError:
+            pass
+        check("empty reply is retried", len(retries) == 1, retries)
+        result = agent.run_agent("Hello?", chat=lambda messages, log: llm.chat_with_retries(messages, log=log))
+        check("empty reply -> readable llm_error", result["stopped"] == "llm_error" and readable(result["answer"])
+              and result["answer"].startswith("Sorry"), result["answer"])
+    finally:
+        llm.get_client, llm.time.sleep, config.LLM_MAX_RETRIES = original_client, original_sleep, original_retries
+
+
+def check_unclassified_program():
+    """Taibah sets medical 95% / health 85% / other 70% but never lists which program is which: a program
+    query must get all three minimums and a note, never one silent fallback. Uses the pending rules
+    (data/admission_rules_pending.csv) until their clean corpus files exist."""
+    pending = config.ROOT / "data" / "admission_rules_pending.csv"
+    if not pending.exists():
+        check("pending rules file exists", False, str(pending))
+        return
+    rules = tools.load_rules(pending)  # raises if any row's weights do not add up to 100
+    check("pending rules load (weights add up to 100)", len(rules) > 0, f"{len(rules)} rows")
+    original = config.ADMISSION_RULES_FILE
+    config.ADMISSION_RULES_FILE = pending
+    try:
+        text = tools.admission_score("TAIBAH", 90, 90, 90, program="Medicine")
+        check("Taibah program not classified -> all three minimums + note",
+              all(f"min {m}%" in text for m in (95, 85, 70)) and "do not say which of these categories" in text, text[:300])
+        text = tools.admission_score("TAIBAH", 90, 90, 90)
+        check("Taibah without a program -> all three minimums, no program note",
+              all(f"min {m}%" in text for m in (95, 85, 70)) and "do not say which" not in text, text[:200])
+        text = tools.admission_score("SU", 90, 90, 90, program="Midwifery")
+        check("SU named program -> its own minimum only, no note",
+              "min 77%" in text and text.count("weighted score") == 1 and "do not say which" not in text, text[:200])
+        text = tools.admission_score("UJ", 90, 80, 85)
+        check("UJ weights 30/40/30, no stated minimum", "40% x 80 (Qudurat)" in text and "no stated minimum" in text,
+              text[:200])
+    finally:
+        config.ADMISSION_RULES_FILE = original
+    text = tools.admission_score("KSU", 95, 90, 92, program="Medicine")
+    check("KSU Medicine (one rule names the program) -> no note", "do not say which" not in text, text[:120])
+
+
+def check_402():
+    """OpenRouter 402 "in_flight_budget_exhausted" is retried with a 10-20 s wait; any other 402 is not."""
+    import httpx
+    from openai import APIStatusError
+
+    def error_402(reason):
+        body = {"message": "This request would exceed your available credits...", "code": 402,
+                "metadata": {"reason": reason}}
+        response = httpx.Response(402, request=httpx.Request("POST", "https://example.test/v1/chat"))
+        return APIStatusError(f"Error code: 402 - {body}", response=response, body=body)
+
+    in_flight, no_credits = error_402("in_flight_budget_exhausted"), error_402("insufficient_credits")
+    check("402 in_flight_budget_exhausted is retryable", llm.is_retryable(in_flight))
+    check("402 other reason is not retryable", not llm.is_retryable(no_credits))
+    waits = [llm.retry_wait(in_flight, attempt) for attempt in range(4)]
+    check("402 in-flight waits 10-20 s", waits == [10, 15, 20, 20], waits)
+
+    original_chat, original_sleep = llm.chat, llm.time.sleep
+    slept = []
+    llm.time.sleep = slept.append
+    try:
+        replies = iter([in_flight, in_flight, '{"answer": "ok"}'])
+
+        def flaky(messages):
+            reply = next(replies)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        llm.chat = flaky
+        check("402 in-flight: retried, then answered", llm.chat_with_retries([], log=lambda m: None) == '{"answer": "ok"}'
+              and slept == [10, 15], slept)
+
+        def broke(messages):
+            raise no_credits
+
+        llm.chat = broke
+        slept.clear()
+        result = agent.run_agent("Hello?", chat=lambda messages, log: llm.chat_with_retries(messages, log=log))
+        check("402 other: no retry, readable llm_error", slept == [] and result["stopped"] == "llm_error"
+              and readable(result["answer"]), f"slept={slept} {result['answer']}")
+    finally:
+        llm.chat, llm.time.sleep = original_chat, original_sleep
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
@@ -251,6 +384,9 @@ def main():
     check_evidence()
     check_search_and_compare()
     check_agent_loop()
+    check_empty_reply()
+    check_402()
+    check_unclassified_program()
     print(f"{'ALL PASSED' if not failures else 'FAILED: ' + ', '.join(failures)}")
     return 1 if failures else 0
 

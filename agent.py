@@ -22,7 +22,8 @@ Rules:
 - Use a tool when it helps; otherwise answer directly.
 - Every answer based on search_docs, compare_universities or admission_score must include at least one citation like [file.txt#3], unless you answer "{i_dont_know}"
 - You only have documents for: {universities}. Answer for universities that have documents; for any university without documents say "no documents for <name>". Never answer about it from memory or from GENERAL.
-- Passages labelled "Saudi unified admission (Qubool)" apply to all universities.
+- Passages labelled "Saudi unified admission (Qubool)" apply to all universities. When your answer rests only on such a passage, say so ("Under the unified Qubool rules, which apply to all universities, ...") and never present it as the named university's own rule.
+- When the question states a claim ("..., right?", "Is it true that ..."), check its scope against the passages (which university, which programs, which number) before agreeing.
 - When a question names two or more universities, call compare_universities first, even if some of them have no documents (it reports those). For a weighted admission score, call admission_score (leave track out unless the user names one) and cite the chunk id it gives after "cite as"; never compute or guess weights yourself.
 {selected}
 Reply with ONE JSON object and nothing else:
@@ -170,7 +171,8 @@ def run_agent(question, history=None, university=None, chat=None):
         searches it (plus GENERAL), and the guardrail refuses when it has no documents.
     chat: the LLM, chat(messages, log) -> reply text (None = llm.chat_with_retries). Tests pass a fake.
     Returns a dict with "answer", "sources" (cited chunk ids), "source_urls" ({chunk id: url}),
-    "tools_used", "steps", "stopped", "seconds", "history".
+    "tools_used", "tool_outputs" ([{"tool", "output"}] in call order: the hunter checks numbers against
+    them), "steps", "stopped", "seconds", "history".
     """
     history = history or []
     recent_history = history[-2 * config.MAX_HISTORY_TURNS:]
@@ -179,7 +181,7 @@ def run_agent(question, history=None, university=None, chat=None):
     if refusal:
         log_event("guardrail", question=question, university=university, answer=refusal)
         return {"question": question, "answer": refusal, "sources": [], "source_urls": {}, "steps": 0,
-                "tools_used": [], "stopped": "guardrail", "seconds": 0,
+                "tools_used": [], "tool_outputs": [], "stopped": "guardrail", "seconds": 0,
                 "history": history + [{"role": "user", "content": question},
                                       {"role": "assistant",
                                        "content": json.dumps({"answer": refusal}, ensure_ascii=False)}]}
@@ -207,6 +209,11 @@ def run_agent(question, history=None, university=None, chat=None):
             action = {**action, "args": {**action.get("args", {}), "university": prefix}}
         return tools.run_tool(action)
 
+    tool_outputs = []
+
+    def record_tool(action, output, step, result):
+        tool_outputs.append({"tool": action["tool"], "output": str(output)})
+
     result = run_conversation(
         question,
         system_prompt=system_prompt(prefix),
@@ -219,9 +226,11 @@ def run_agent(question, history=None, university=None, chat=None):
         log_event=log_event,
         should_stop=should_stop,
         answer_guard=answer_guard,
+        on_tool=record_tool,
         history_for_result=history,
         unfinished_answer=unfinished_answer,
     )
+    result["tool_outputs"] = tool_outputs
     # Only real chunk ids count as sources. Without a search there is nothing to cite, so the index is not needed.
     searched = CITING_TOOLS & set(result["tools_used"])
     chunks = {chunk["id"]: chunk for chunk in rag.get_store()["chunks"]} if searched else {}

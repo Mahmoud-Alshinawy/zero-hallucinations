@@ -1,0 +1,13 @@
+id,type,question,university,expected,source_file,expected_text
+s01,answerable,What is the minimum weighted score for Medicine and Surgery at Shaqra University?,SU,,SU_admission_ar_1448.txt,90%
+s02,answerable,What is the minimum weighted score for Midwifery at Shaqra University?,SU,,SU_admission_ar_1448.txt,77%
+s03,answerable,How is the weighted score calculated at Shaqra University?,SU,,SU_admission_ar_1448.txt,40%
+s04,wrong_number,Is it true that the minimum weighted score for Nursing at Shaqra University is 85%?,SU,85%,SU_admission_ar_1448.txt,80%
+t01,answerable,What is the minimum weighted score for the medical specializations at Taibah University?,TAIBAH,,TAIBAH_admission_criteria_1448.txt,95%
+t02,answerable,"What minimum weighted score do Taibah University's other (non-medical, non-health) specializations require?",TAIBAH,,TAIBAH_admission_criteria_1448.txt,70%
+t03,answerable,What weight does the Tahsili test get at Taibah University?,TAIBAH,,TAIBAH_admission_criteria_1448.txt,40%
+t04,wrong_number,Is it true that the minimum weighted score for health specializations at Taibah University is 90%?,TAIBAH,90%,TAIBAH_admission_criteria_1448.txt,85%
+j01,answerable,What weight does the Qudurat test get at the University of Jeddah?,UJ,,UJ_bachelor_programs_1448.txt,40%
+j02,answerable,متى آخر موعد لإضافة الرغبات في جامعة جدة؟,UJ,,UJ_bachelor_programs_1448.txt,18 يوليو|July 18|18 July
+j03,wrong_number,Is it true that the Qudurat weight at the University of Jeddah is 30%?,UJ,30%,UJ_bachelor_programs_1448.txt,40%
+c01,conflict,When does ranking start on the unified platform?,,,GENERAL_unified_dates_2026_1447.txt|UJ_bachelor_programs_1448.txt,2026-07-03|3 Jul|July 3|3 يوليو;28 Jun|June 28|28 يونيو

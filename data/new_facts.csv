@@ -1,0 +1,53 @@
+university,fact,value,file,location,quote,notes
+SU,weight_school,30%,SU_admission_ar_1448.txt,17,30% الثانوية العامة,
+SU,weight_qudurat,30%,SU_admission_ar_1448.txt,17,30% القدرات العامة,
+SU,weight_tahsili,40%,SU_admission_ar_1448.txt,17,40% التحصيلي,
+SU,minimum_weighted_score_medicine_and_surgery,90%,SU_admission_ar_1448.txt,21,تخصص طب وجراحة (كليات الطب)	مركبة	90%,
+SU,minimum_weighted_score_doctor_of_pharmacy,80%,SU_admission_ar_1448.txt,22,تخصص دكتور صيدلي (كلية الصيدلة بالدوادمي)	مركبة	80%,
+SU,minimum_weighted_score_nursing,80%,SU_admission_ar_1448.txt,23,تخصص التمريض (كليات العلوم الطبية التطبيقية وكلية التمريض بالدوادمي)	مركبة	80%,
+SU,minimum_weighted_score_midwifery,77%,SU_admission_ar_1448.txt,24,تخصص القبالة (كلية التمريض بالدوادمي)	مركبة	77%,
+SU,minimum_weighted_score_medical_laboratories,77%,SU_admission_ar_1448.txt,25,تخصص المختبرات الطبية (كليات العلوم الطبية التطبيقية)	مركبة	77%,
+SU,minimum_weighted_score_physical_therapy,77%,SU_admission_ar_1448.txt,26,تخصص العلاج الطبيعي (كلية العلوم الطبية التطبيقية بشقراء)	مركبة	77%,
+SU,minimum_weighted_score_general_engineering,76%,SU_admission_ar_1448.txt,29,تخصص هندسة عام (كلية الهندسة بالدوادمي)	مركبة	76%,
+SU,minimum_weighted_score_computer_and_engineering,76%,SU_admission_ar_1448.txt,30,التخصصات الحاسوبية والهندسية (كلية الحاسب الالي وتقنية المعلومات بشقراء وكلية الهندسة بالدوادمي وتخصص علم البيانات بكلية العلوم والدراسات الإنسانية بالدوادمي)	مركبة	76%,
+SU,minimum_weighted_score_science,70%,SU_admission_ar_1448.txt,31,تخصصات العلوم (كلية العلوم والدراسات الإنسانية بالدوادمي)	مركبة	70%,
+SU,minimum_weighted_score_sharia_law_and_islamic_studies,70%,SU_admission_ar_1448.txt,34,تخصصات الشريعة والقانون والدارسات الاسلامية (كلية الشريعة والحقوق بشقراء)	مركبة	70%,
+SU,minimum_weighted_score_administrative_and_humanistic_studies,70%,SU_admission_ar_1448.txt,35,التخصصات الإدارية والدراسات الإنسانية (كلية إدارة الاعمال بعفيف، كلية العلوم والدراسات الإنسانية بالدوادمي)	مركبة	70%,
+SU,minimum_weighted_score_psychology,70%,SU_admission_ar_1448.txt,36,تخصص علم النفس (كلية التربية بشقراء)	مركبة	70%,
+SU,minimum_weighted_score_early_childhood_education,70%,SU_admission_ar_1448.txt,37,تخصص تعليم الطفولة المبكرة* (كليات التربية)	مركبة	70%,
+SU,minimum_weighted_score_applied_college_science_computing_and_engineering,70%,SU_admission_ar_1448.txt,40,التخصصات العلمية والحاسوبية والهندسية بالكلية التطبيقية	مركبة	70%,
+SU,minimum_weighted_score_applied_college_administration,70%,SU_admission_ar_1448.txt,41,التخصصات الإدارية بالكلية التطبيقية	مركبة	70%,
+TAIBAH,weight_school,30%,TAIBAH_admission_criteria_1448.txt,9,30% لنسبة الثانوية العامة,
+TAIBAH,weight_qudurat,30%,TAIBAH_admission_criteria_1448.txt,9,30% لدرجة اختبار القدرات,
+TAIBAH,weight_tahsili,40%,TAIBAH_admission_criteria_1448.txt,9,40% لدرجة اختبار التحصيلي,
+TAIBAH,minimum_weighted_score_medical,95%,TAIBAH_admission_criteria_1448.txt,10,الحد الأدنى للنسبة الموزونة الثلاثية للقبول في التخصصات الطبية 95% للطلاب والطالبات على مستوى الجامعة.,
+TAIBAH,minimum_weighted_score_health,85%,TAIBAH_admission_criteria_1448.txt,11,الحد الأدنى للنسبة الموزونة الثلاثية للقبول في التخصصات الصحية 85% للطلاب والطالبات على مستوى الجامعة.,
+TAIBAH,minimum_weighted_score_other,70%,TAIBAH_admission_criteria_1448.txt,12,الحد الأدنى للنسبة الموزونة الثلاثية للقبول في التخصصات الأخرى 70% للطلاب والطالبات على مستوى الجامعة.,
+TAIBAH,pdf_extraction_weights_and_minimums,UNREADABLE,TAIBAH_admission_guide_1448.pdf,8," درجــة 40%  درجــة القــدرات	0%  نســبة الثانويــة،	0% :التخصصــات علــى النحــو التالــي
+التحصيلــي.
+6 .  للطــلاب9	% الحــد الأدنــى للنســبة الموزونــة الثلاثيــة للقبــول فــي التخصصــات الطبية
+والطالبــات علــى مســتوى الجامعـة.
+	.  للطـلاب 8	% الحــد الأدنــى للنســبة الموزونــة الثلاثيـة للقبــول فـي التخصصــات الصحيــة
+والطالبــات علــى مســتوى الجامعـة.
+8 .  للطــلاب	0% الحــد الأدنــى للنســبة الموزونــة الثلاثيــة للقبــول فــي التخصصــات الأخــرى
+والطالبــات علــى مســتوى الجامعــة.",
+UJ,weight_school,30%,UJ_bachelor_programs_1448.txt,14,30%	الثانوية العامة,
+UJ,weight_qudurat,40%,UJ_bachelor_programs_1448.txt,13,40%	القدرات العامة,
+UJ,weight_tahsili,30%,UJ_bachelor_programs_1448.txt,15,30%	الاختبار التحصيلي,
+UJ,application_dates_preference_submission,5 نوفمبر – 18 يوليو,UJ_bachelor_programs_1448.txt,21,5 نوفمبر – 18 يوليو,
+UJ,application_dates_available_opportunities,28 يونيو – 18 يوليو,UJ_bachelor_programs_1448.txt,25,28 يونيو – 18 يوليو,
+UJ,application_dates_results_and_confirmation,19 يوليو – 21 يوليو,UJ_bachelor_programs_1448.txt,29,19 يوليو – 21 يوليو,
+UJ,application_dates_additional_opportunities,22 يوليو – 2 أغسطس,UJ_bachelor_programs_1448.txt,33,22 يوليو – 2 أغسطس,
+KAU,weight_school,30%,KAU_admission_guide_1448.pdf,p8 image,"%30
+نسبة الثانوية العامة",NEEDS_HUMAN_CHECK
+KAU,weight_qudurat,30%,KAU_admission_guide_1448.pdf,p8 image,"%30
+درجة اختبار القدرات",NEEDS_HUMAN_CHECK
+KAU,weight_tahsili,30%,KAU_admission_guide_1448.pdf,p8 image,"%30
+درجة اختبار التحصيلي",NEEDS_HUMAN_CHECK
+KAU,weight_step,10%,KAU_admission_guide_1448.pdf,p8 image,"%10
+درجة اختبار كفايات
+اللغة الإنجليزية STEP",NEEDS_HUMAN_CHECK
+GENERAL,application_dates_preference_submission,2025-11-05T00:15:00 – 2026-07-18T00:00:00,GENERAL_unified_dates_2026_1447.txt,2,إضافة الرغبات	2025-11-05T00:15:00	2026-07-18T00:00:00,
+GENERAL,application_dates_available_opportunities,2026-07-03T00:00:00 – 2026-07-18T00:00:00,GENERAL_unified_dates_2026_1447.txt,3,إظهار الفرص المتاحة للطلبة	2026-07-03T00:00:00	2026-07-18T00:00:00,
+GENERAL,application_dates_results_and_confirmation,2026-07-19T00:00:00 – 2026-07-21T00:00:00,GENERAL_unified_dates_2026_1447.txt,4,إعلان نتائج القبول وتأكيد الاختيار	2026-07-19T00:00:00	2026-07-21T00:00:00,
+GENERAL,application_dates_additional_opportunities,2026-07-22T00:00:00 – 2026-08-02T23:59:00,GENERAL_unified_dates_2026_1447.txt,5,الفرص المتبقية	2026-07-22T00:00:00	2026-08-02T23:59:00,
