@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 const HALLUCINATION_QUESTION = "What is the minimum admission score for Medicine at KAUST?";
 const ALL_UNIVERSITIES = { prefix: "", name_en: "All universities", name_ar: "كل الجامعات" };
+const HIDDEN_UNIVERSITIES = new Set(["KKU", "UHB"]);
 const RETRYABLE_STOPS = new Set(["timeout", "llm_error", "max_steps"]);
 const CHAT_ERROR = "The chat service couldn’t answer your question.";
 const STORAGE_KEY = "admission-chat";
@@ -23,7 +24,9 @@ export default function App() {
   const [pending, setPending] = useState(null);
   const activeRequest = useRef(false);
   const [input, setInput] = useState("");
-  const [university, setUniversity] = useState(conversation.university || "");
+  const [university, setUniversity] = useState(() => (
+    HIDDEN_UNIVERSITIES.has(conversation.university) ? "" : conversation.university || ""
+  ));
   const [universities, setUniversities] = useState([]);
   const [listFailed, setListFailed] = useState(false);
   const [listAttempt, setListAttempt] = useState(0);
@@ -48,8 +51,9 @@ export default function App() {
         return response.json();
       })
       .then((rows) => {
-        setUniversities(rows);
-        setUniversity((current) => rows.some((row) => row.prefix === current) ? current : "");
+        const available = rows.filter(({ prefix }) => !HIDDEN_UNIVERSITIES.has(prefix));
+        setUniversities(available);
+        setUniversity((current) => available.some((row) => row.prefix === current) ? current : "");
       })
       .catch(() => {
         if (!controller.signal.aborted) setListFailed(true);
