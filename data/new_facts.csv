@@ -165,3 +165,14 @@ PNU,weight_languages_tahsili,15%,PNU_admission_1448.txt,24,كلية اللغات
 PNU,weight_languages_step,20%,PNU_admission_1448.txt,24,كلية اللغات	الثانوية (50%) + القدرات (15%) + التحصيلي (15%) + (20%) لدرجة STEP,
 PNU,weights_pdf_extraction,UNREADABLE,PNU_admission_guide_1448.pdf,7,الكليةأوزان النسبة الموزونة,Digits missing in pypdf. Readable values are on the university admissions page.
 PNU,minimum_weighted_score_distinguished_track,UNREADABLE,PNU_admission_guide_1448.pdf,13,. أن تكون حاصلة على نسبة مركبة لا تقل عن 		 ٪.,Digits missing in pypdf.
+KKU,weight_health_engineering_computing_architecture_tourism_and_arts_school,30%,KKU_admission_weights_1448.txt,4,الصحية، الهندسة، علوم الحاسب، العمارة والتخطيط، السياحة والضيافة، الثقافة والفنون	ذكر-أنثى	30%	30%	35%	5%,
+KKU,weight_health_engineering_computing_architecture_tourism_and_arts_qudurat,30%,KKU_admission_weights_1448.txt,4,الصحية، الهندسة، علوم الحاسب، العمارة والتخطيط، السياحة والضيافة، الثقافة والفنون	ذكر-أنثى	30%	30%	35%	5%,
+KKU,weight_health_engineering_computing_architecture_tourism_and_arts_tahsili,35%,KKU_admission_weights_1448.txt,4,الصحية، الهندسة، علوم الحاسب، العمارة والتخطيط، السياحة والضيافة، الثقافة والفنون	ذكر-أنثى	30%	30%	35%	5%,
+KKU,weight_health_engineering_computing_architecture_tourism_and_arts_step,5%,KKU_admission_weights_1448.txt,4,الصحية، الهندسة، علوم الحاسب، العمارة والتخطيط، السياحة والضيافة، الثقافة والفنون	ذكر-أنثى	30%	30%	35%	5%,
+KKU,weight_languages_school,30%,KKU_admission_weights_1448.txt,5,اللغات والترجمة	ذكر-أنثى	30%	30%	25%	15%,
+KKU,weight_languages_qudurat,30%,KKU_admission_weights_1448.txt,5,اللغات والترجمة	ذكر-أنثى	30%	30%	25%	15%,
+KKU,weight_languages_tahsili,25%,KKU_admission_weights_1448.txt,5,اللغات والترجمة	ذكر-أنثى	30%	30%	25%	15%,
+KKU,weight_languages_step,15%,KKU_admission_weights_1448.txt,5,اللغات والترجمة	ذكر-أنثى	30%	30%	25%	15%,
+KKU,weight_other_colleges_school,30%,KKU_admission_weights_1448.txt,6,باقي الكليات	ذكر-أنثى	30%	30%	40%	-,
+KKU,weight_other_colleges_qudurat,30%,KKU_admission_weights_1448.txt,6,باقي الكليات	ذكر-أنثى	30%	30%	40%	-,
+KKU,weight_other_colleges_tahsili,40%,KKU_admission_weights_1448.txt,6,باقي الكليات	ذكر-أنثى	30%	30%	40%	-,
