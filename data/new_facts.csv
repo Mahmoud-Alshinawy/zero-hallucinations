@@ -400,3 +400,17 @@ UHB,weight_diploma_men_qudurat,50%,UHB_admission_criteria_1445.txt,11,برامج
 UHB,weight_diploma_women_school,40%,UHB_admission_criteria_1445.txt,12,	طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
 UHB,weight_diploma_women_qudurat,30%,UHB_admission_criteria_1445.txt,12,	طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
 UHB,weight_diploma_women_tahsili,30%,UHB_admission_criteria_1445.txt,12,	طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+NU,weights_pdf_extraction,UNREADABLE,NU_admission_guide_1447.pdf,8,"النسبة المؤهلة
+النسبة المؤهلة
+المسارات )الصحي/الهندسي/ الحاسوبي(
+نسب القبول
+الثانويةالقدراتالتحصيلي
+الثانويةالقدرات
+التخصصات الأخرى للبكالوريوس
+التمريض
+كيمياء - فيزياء - أحياء - علوم رياضية
+النسبة الموزونة
+النسبة الموزونة
+الثانويةالقدرات
+تخصصات الدبلوم
+التصميم الداخلي",The pypdf output omits the numbers from the four weight charts on PDF page 8.
