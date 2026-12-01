@@ -1,0 +1,26 @@
+# Secrets: never commit keys
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Files the code writes while running
+logs/
+results/
+
+# extra local virtual environments
+.venv*/
+
+# React frontend
+frontend/node_modules/
+frontend/dist/
+
+# Markdown stays local (notes, CLAUDE.md); only README.md is committed
+*.md
+!README.md
