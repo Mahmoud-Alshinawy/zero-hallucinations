@@ -290,8 +290,83 @@ def build_index(chunks):
     print(f"Indexed {len(chunks)} chunks (CHUNK_SIZE={config.CHUNK_SIZE} words incl. header, "
           f"CHUNK_OVERLAP={config.CHUNK_OVERLAP})")
     over = check_chunk_tokens(chunks)
-    return {"collection": collection, "chunks": chunks, "vectors": vectors,
+    return {"collection": collection, "chunks": chunks, "vectors": vectors, "bm25": bm25_index(chunks),
             "settings": _settings(), "over_limit": over}
+
+
+# ---------------------------------------------------------------- keyword search (BM25)
+# The embedding model is weak on exact tokens: numbers ("1350", "65"), test names ("STEP"), one-word
+# queries. BM25 counts matching words, so a hybrid score fixes those without a new library.
+# hybrid = (1 - BM25_WEIGHT) * vector + BM25_WEIGHT * bm25. 0 = vector only (Chroma path, unchanged).
+# Off for now: on eval/retrieval_questions.csv at 50/10, 0.3 lost hit@4 0.86 -> 0.76 (results/hybrid.csv),
+# but it is what ranks one-word queries like "STEP" first (check_search 5b).
+BM25_WEIGHT = 0.0
+BM25_K1, BM25_B = 1.5, 0.75
+ARABIC_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي"})
+ARABIC_PREFIX = re.compile(r"^(?:وال|بال|فال|كال|لل|ال)(?=\w{3,})")
+
+
+# question words and glue: they match FAQ-style chunks ("Do I need ...") instead of the rule itself
+STOPWORDS = set("""
+a an the is are was be been do does did i my me you your we our can could will would should must may to of in
+on at for from with by and or not no if as it its this that these those what which who whom when where why how
+many much there their they he she his her have has had am about into than then so also any all
+ما ماذا هل هي هو هم في من على الى إلى عن مع او أو و ثم كم كيف متى اين أين لماذا التي الذي الذين هذا هذه ذلك تلك
+ان أن إن لا لم لن قد كل اي أي بعد قبل عند يمكن يمكنني
+""".translate(ARABIC_FOLD).split())
+
+
+def keywords(text):
+    """Lowercased words for BM25, without stopwords. Arabic: alef/ta marbuta/ya folded, the article "ال"
+    (+ و/ب/ف/ك/ل) cut."""
+    words = re.findall(r"\w+", text.lower().translate(ARABIC_FOLD))
+    return [ARABIC_PREFIX.sub("", word) for word in words if word not in STOPWORDS]
+
+
+def _body(chunk):
+    """The chunk text without its university header: the header is the same in every chunk of a university,
+    so its words would only add noise to keyword matching (the filter already handles universities)."""
+    header = universities.header(chunk["university"])
+    return chunk["text"][len(header):] if header and chunk["text"].startswith(header) else chunk["text"]
+
+
+def bm25_index(chunks):
+    """Per-chunk word counts and document frequencies for bm25_scores()."""
+    counts = []
+    df = {}
+    for chunk in chunks:
+        words = keywords(_body(chunk))
+        count = {}
+        for word in words:
+            count[word] = count.get(word, 0) + 1
+        counts.append((count, len(words)))
+        for word in count:
+            df[word] = df.get(word, 0) + 1
+    n = len(chunks)
+    idf = {word: float(np.log(1 + (n - d + 0.5) / (d + 0.5))) for word, d in df.items()}
+    avg_len = sum(length for _, length in counts) / max(n, 1)
+    return {"counts": counts, "idf": idf, "avg_len": avg_len}
+
+
+def bm25_scores(query, bm25):
+    """Keyword score of every chunk for the query, 0..1, as a numpy array.
+
+    BM25 divided by the query's own ceiling (the sum of its words' idf: what a chunk of average length
+    holding every query word once would score). A query word that is not in the corpus counts with the
+    highest idf, so a weak match stays a weak score (an English question against an Arabic chunk that only
+    shares "STEP" gets a small boost, not the full weight)."""
+    words = set(keywords(query))
+    if not words:
+        return np.zeros(len(bm25["counts"]), dtype="float32")
+    rarest = max(bm25["idf"].values(), default=1.0)
+    ceiling = sum(bm25["idf"].get(word, rarest) for word in words)
+    scores = np.zeros(len(bm25["counts"]), dtype="float32")
+    for row, (count, length) in enumerate(bm25["counts"]):
+        for word in words & count.keys():
+            tf = count[word]
+            norm = tf + BM25_K1 * (1 - BM25_B + BM25_B * length / bm25["avg_len"])
+            scores[row] += bm25["idf"][word] * tf * (BM25_K1 + 1) / norm
+    return np.minimum(scores / ceiling, 1.0)
 
 
 def university_filter(university, include_general=True):
@@ -342,9 +417,11 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
     k: how many (None = config.TOP_K). index: the dict from build_index() (None = get_index()).
     university: a prefix from universities.csv; only that university's chunks count, plus the GENERAL ones
     unless include_general=False. university="GENERAL" searches only the GENERAL documents.
-    Returns: [{"id", "text", "source", "chunk", "university", "url", "score"}, ...], highest score first.
-    "score" is a Python float, 1 - distance (higher = closer in meaning). Fewer than k results can come
-    back when the filter leaves fewer chunks.
+    Returns: [{"id", "text", "source", "chunk", "university", "url", "score", "hybrid"}, ...], best first.
+    "score" is a Python float, the cosine similarity (higher = closer in meaning): config.MIN_SCORE is
+    tuned on it. "hybrid" is what the order follows: (1 - BM25_WEIGHT) * score + BM25_WEIGHT * keyword
+    score (bm25_scores, 0..1). With BM25_WEIGHT = 0 it equals score.
+    Fewer than k results can come back when the filter leaves fewer chunks.
     With a university filter, that university's names are removed from the query first
     (strip_university_names): the filter already does their job.
     """
@@ -356,6 +433,9 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
 
     if index["settings"] != _settings():
         print("Warning: config settings changed since index was built (CHUNK_SIZE, CHUNK_OVERLAP, etc.)")
+
+    if BM25_WEIGHT:
+        return _hybrid_search(query, k, index, where)
 
     collection = index["collection"]
     query_args = {"query_embeddings": embed([query]).tolist(), "n_results": min(k, collection.count())}
@@ -375,9 +455,26 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
             "university": meta["university"],
             "url": meta["url"],
             "score": 1 - float(distance),
+            "hybrid": 1 - float(distance),
         })
 
     return results
+
+
+def _hybrid_search(query, k, index, where):
+    """search_docs() with keyword scores mixed in: exact cosine over every allowed chunk (numpy) plus BM25."""
+    chunks = index["chunks"]
+    allowed = np.array([NumpyCollection._matches(chunk, where) for chunk in chunks])
+    if not allowed.any():
+        return []
+    vector = index["vectors"] @ embed([query])[0]
+    keyword = bm25_scores(query, index["bm25"])
+    hybrid = (1 - BM25_WEIGHT) * vector + BM25_WEIGHT * keyword
+    hybrid[~allowed] = -np.inf
+    order = np.argsort(-hybrid)[:min(k, int(allowed.sum()))]
+    return [{"id": chunks[i]["id"], "text": chunks[i]["text"], "source": chunks[i]["source"],
+             "chunk": chunks[i]["chunk"], "university": chunks[i]["university"], "url": chunks[i]["url"],
+             "score": float(vector[i]), "hybrid": float(hybrid[i])} for i in order]
 
 
 # ---------------------------------------------------------------- one shared index

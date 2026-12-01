@@ -4,6 +4,8 @@ chunk_experiment.py - Phase D: compare chunking configs on the real corpus.
     python scripts/chunk_experiment.py             # CHUNK_SIZE x CHUNK_OVERLAP -> results/chunking.csv
     python scripts/chunk_experiment.py --headers   # x header style, with and without the university filter
                                                    # -> results/headers.csv
+    python scripts/chunk_experiment.py --hybrid    # x BM25 weight 0 / 0.3 / 0.5, with and without the
+                                                   # filter -> results/hybrid.csv
 
 For each config it sets the values IN MEMORY (config.py / universities.py are not edited), rebuilds the
 index with rag, and measures:
@@ -33,10 +35,13 @@ import universities  # noqa: E402
 QUESTIONS_FILE = ROOT / "eval" / "retrieval_questions.csv"
 RESULTS_FILE = ROOT / "results" / "chunking.csv"
 HEADERS_FILE = ROOT / "results" / "headers.csv"
+HYBRID_FILE = ROOT / "results" / "hybrid.csv"
 CHUNK_SIZES = (30, 50, 80)
 OVERLAPS = (0, 10)
+BM25_WEIGHTS = (0.0, 0.3, 0.5)
 K = 4
 CURRENT = (config.CHUNK_SIZE, config.CHUNK_OVERLAP, universities.HEADER_STYLE)
+CURRENT_WEIGHT = rag.BM25_WEIGHT
 
 
 def norm(text):
@@ -117,6 +122,8 @@ def main():
     parser = argparse.ArgumentParser(description="Phase D chunking experiment")
     parser.add_argument("--headers", action="store_true",
                         help="also vary the header style and search with and without the university filter")
+    parser.add_argument("--hybrid", action="store_true",
+                        help="also vary rag.BM25_WEIGHT (0 / 0.3 / 0.5), with and without the university filter")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     questions = load_questions()
@@ -124,25 +131,33 @@ def main():
         documents = rag.load_documents()
 
     styles = universities.HEADER_STYLES if args.headers else (universities.HEADER_STYLE,)
+    weights = BM25_WEIGHTS if args.hybrid else (rag.BM25_WEIGHT,)
+    both = args.headers or args.hybrid  # also measure without the filter
     rows = []
     try:
         for style in styles:
             for size in CHUNK_SIZES:
                 for overlap in OVERLAPS:
                     index, stats = build(size, overlap, style, documents)
-                    row = {"header": style} if args.headers else {}
-                    row.update({"chunk_size": size, "overlap": overlap,
-                                "current": "*" if (size, overlap, style) == CURRENT else "", **stats})
-                    hits, misses = score(index, questions)
-                    row.update(hits)
-                    if args.headers:
-                        row.update(score(index, questions, use_filter=False, prefix="nf_")[0])
-                    rows.append(row)
-                    print(f"done {style} {size}/{overlap}: misses@4 = {misses or 'none'}")
+                    for weight in weights:  # the weight needs no rebuild
+                        rag.BM25_WEIGHT = weight
+                        row = {"header": style} if args.headers else {}
+                        row.update({"bm25": weight} if args.hybrid else {})
+                        now = (size, overlap, style, weight)
+                        row.update({"chunk_size": size, "overlap": overlap,
+                                    "current": "*" if now == CURRENT + (CURRENT_WEIGHT,) else "", **stats})
+                        hits, misses = score(index, questions)
+                        row.update(hits)
+                        if both:
+                            row.update(score(index, questions, use_filter=False, prefix="nf_")[0])
+                        rows.append(row)
+                        print(f"done {style} {size}/{overlap} bm25={weight}: misses@4 = {misses or 'none'}")
     finally:
         config.CHUNK_SIZE, config.CHUNK_OVERLAP, universities.HEADER_STYLE = CURRENT
+        rag.BM25_WEIGHT = CURRENT_WEIGHT
 
-    print_table(rows, HEADERS_FILE if args.headers else RESULTS_FILE, len(questions))
+    path = HYBRID_FILE if args.hybrid else HEADERS_FILE if args.headers else RESULTS_FILE
+    print_table(rows, path, len(questions))
 
 
 if __name__ == "__main__":

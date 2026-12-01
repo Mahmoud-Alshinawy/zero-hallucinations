@@ -69,11 +69,21 @@ def main():
     step = [hit["id"] for hit in hits if hit["university"] == "KAU" and "STEP" in hit["text"]]
     check("5b Arabic STEP question (KAU) -> KAU STEP chunk in top 4", bool(step), f"{step or 'none'}")
     show(hits)
-    # Once the name is gone the live query is one word ("STEP"), weak for any embedding model: INFO until
-    # keyword (BM25) scoring lands, then this becomes a PASS/FAIL check.
-    hits = rag.search_docs("STEP جامعة الملك عبدالعزيز", k=20, index=index, university="KAU")
-    rank = next((i for i, hit in enumerate(hits, 1) if "STEP" in hit["text"]), None)
-    print(f"INFO  5b live query 'STEP جامعة الملك عبدالعزيز' (KAU) -> STEP chunk at rank {rank}")
+    # Once the name is gone the live query is one word ("STEP"), weak for any embedding model. Keyword
+    # scoring fixes it, but rag.BM25_WEIGHT is off by default (it lost on the test set): INFO, both ways.
+    current = rag.BM25_WEIGHT
+    for weight in (current, 0.3):
+        rag.BM25_WEIGHT = weight
+        hits = rag.search_docs("STEP جامعة الملك عبدالعزيز", k=20, index=index, university="KAU")
+        rank = next((i for i, hit in enumerate(hits, 1) if "STEP" in hit["text"]), None)
+        print(f"INFO  5b live query 'STEP جامعة الملك عبدالعزيز' (KAU), BM25_WEIGHT={weight} -> STEP chunk at rank {rank}")
+    rag.BM25_WEIGHT = 0.3
+    hits = rag.search_docs("admission requirements", k=50, index=index, university="KSU")
+    found = {hit["university"] for hit in hits}
+    check("5b hybrid search keeps the KSU filter and the vector score",
+          found <= {"KSU", universities.GENERAL} and all(-1 <= hit["score"] <= 1 for hit in hits),
+          f"got {sorted(found)}")
+    rag.BM25_WEIGHT = current
 
     # 6. three chunks with their header and metadata
     print("\n6 sample chunks")
