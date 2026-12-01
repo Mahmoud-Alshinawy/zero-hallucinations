@@ -300,6 +300,51 @@ def check_empty_reply():
         llm.get_client, llm.time.sleep, config.LLM_MAX_RETRIES = original_client, original_sleep, original_retries
 
 
+def check_402():
+    """OpenRouter 402 "in_flight_budget_exhausted" is retried with a 10-20 s wait; any other 402 is not."""
+    import httpx
+    from openai import APIStatusError
+
+    def error_402(reason):
+        body = {"message": "This request would exceed your available credits...", "code": 402,
+                "metadata": {"reason": reason}}
+        response = httpx.Response(402, request=httpx.Request("POST", "https://example.test/v1/chat"))
+        return APIStatusError(f"Error code: 402 - {body}", response=response, body=body)
+
+    in_flight, no_credits = error_402("in_flight_budget_exhausted"), error_402("insufficient_credits")
+    check("402 in_flight_budget_exhausted is retryable", llm.is_retryable(in_flight))
+    check("402 other reason is not retryable", not llm.is_retryable(no_credits))
+    waits = [llm.retry_wait(in_flight, attempt) for attempt in range(4)]
+    check("402 in-flight waits 10-20 s", waits == [10, 15, 20, 20], waits)
+
+    original_chat, original_sleep = llm.chat, llm.time.sleep
+    slept = []
+    llm.time.sleep = slept.append
+    try:
+        replies = iter([in_flight, in_flight, '{"answer": "ok"}'])
+
+        def flaky(messages):
+            reply = next(replies)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        llm.chat = flaky
+        check("402 in-flight: retried, then answered", llm.chat_with_retries([], log=lambda m: None) == '{"answer": "ok"}'
+              and slept == [10, 15], slept)
+
+        def broke(messages):
+            raise no_credits
+
+        llm.chat = broke
+        slept.clear()
+        result = agent.run_agent("Hello?", chat=lambda messages, log: llm.chat_with_retries(messages, log=log))
+        check("402 other: no retry, readable llm_error", slept == [] and result["stopped"] == "llm_error"
+              and readable(result["answer"]), f"slept={slept} {result['answer']}")
+    finally:
+        llm.chat, llm.time.sleep = original_chat, original_sleep
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     config.VERBOSE = False
@@ -309,6 +354,7 @@ def main():
     check_search_and_compare()
     check_agent_loop()
     check_empty_reply()
+    check_402()
     print(f"{'ALL PASSED' if not failures else 'FAILED: ' + ', '.join(failures)}")
     return 1 if failures else 0
 

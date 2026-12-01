@@ -11,7 +11,8 @@ import os
 import sys
 import time
 
-from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
+from openai import (APIConnectionError, APIStatusError, APITimeoutError, InternalServerError, OpenAI,
+                    RateLimitError)
 
 import config
 
@@ -72,14 +73,32 @@ def chat(messages):
 RETRY_ERRORS = (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError, EmptyReplyError)
 
 
+IN_FLIGHT_REASON = "in_flight_budget_exhausted"  # OpenRouter 402: too many requests in flight for the balance
+IN_FLIGHT_WAITS = (10, 15, 20)                  # seconds: in-flight requests need time to settle
+
+
+def is_in_flight_402(error):
+    """A 402 that only means "too many requests in flight right now" (temporary), not "no credits"."""
+    if not isinstance(error, APIStatusError) or error.status_code != 402:
+        return False
+    body = error.body if isinstance(error.body, dict) else {}
+    reason = (body.get("metadata") or {}).get("reason") if isinstance(body.get("metadata"), dict) else None
+    return reason == IN_FLIGHT_REASON or IN_FLIGHT_REASON in str(error)
+
+
+def is_retryable(error):
+    return isinstance(error, RETRY_ERRORS) or is_in_flight_402(error)
+
+
 def chat_with_retries(messages, log=print):
     """Like chat(), but when the call fails for a temporary reason, wait and try again
-    (up to LLM_MAX_RETRIES times). One 429 "rate limited" error must not end a whole run."""
+    (up to LLM_MAX_RETRIES times). One 429 "rate limited" error must not end a whole run.
+    Any other 402 (really out of credits) is not retried: the caller turns it into a readable llm_error."""
     for attempt in range(config.LLM_MAX_RETRIES + 1):
         try:
             return chat(messages)
-        except RETRY_ERRORS as error:
-            if attempt == config.LLM_MAX_RETRIES:
+        except Exception as error:
+            if not is_retryable(error) or attempt == config.LLM_MAX_RETRIES:
                 raise  # out of retries: let the caller see the error
             wait = retry_wait(error, attempt)
             log(f"{type(error).__name__}, try {attempt + 1} of {config.LLM_MAX_RETRIES}: waiting {wait:.0f}s")
@@ -88,7 +107,10 @@ def chat_with_retries(messages, log=print):
 
 def retry_wait(error, attempt):
     """Seconds to wait before the next try. If the server says how long (the Retry-After
-    header on a 429), use that; otherwise wait 2, 4, 8... seconds (exponential backoff)."""
+    header on a 429), use that; otherwise wait 2, 4, 8... seconds (exponential backoff).
+    An in-flight 402 waits longer: 10, 15, 20 seconds."""
+    if is_in_flight_402(error):
+        return IN_FLIGHT_WAITS[min(attempt, len(IN_FLIGHT_WAITS) - 1)]
     response = getattr(error, "response", None)
     retry_after = response.headers.get("retry-after") if response is not None else None
     try:
