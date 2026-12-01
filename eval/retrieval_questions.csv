@@ -1,23 +1,23 @@
 question,university,expected_file,expected_text
-What is the minimum STEP score for KFUPM?,KFUPM,KFUPM_admission_tracks.txt,minimum score of 65 on the STEP
-What SAT score do I need for the KFUPM SAT track?,KFUPM,KFUPM_admission_tracks.txt,1350
-Who can apply to the KFUPM Olympiad track?,KFUPM,KFUPM_admission_tracks.txt,International Olympiad
+What is the minimum STEP score for KFUPM?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,minimum score of 65 on the STEP
+What SAT score do I need for the KFUPM SAT track?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,1350
+Who can apply to the KFUPM Olympiad track?,KFUPM,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,International Olympiad|International Science Olympiads
 What are the weights in the KFUPM Vacancies Admission Track?,KFUPM,KFUPM_admission_guide_2026.txt,10% for high school performance
 When is the KFUPM Tahsili test held?,KFUPM,KFUPM_admission_guide_2026.txt,December 15th
 ما هي نسبة اختبار القدرات في المسار الأساسي بجامعة البترول؟,KFUPM,KFUPM_admission_guide_2026.txt,50% General Aptitude Test (Qudrat)
 How long do I have to confirm my major at KFUPM?,KFUPM,KFUPM_admission_guide_2026.txt,within 24 hours
-What is the minimum admission score for Medicine at KSU?,KSU,KSU_admission_criteria.txt,95%
-What GPA must Academic Excellence students keep at KSU?,KSU,KSU_admission_criteria.txt,4.00 out of 5.00
+What is the minimum admission score for Medicine at KSU?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,95%
+What GPA must Academic Excellence students keep at KSU?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,4.00 out of 5.00|4 out of 5|4.0 out of 5
 Can Business Administration track students join health colleges at KSU?,KSU,KSU_admission_criteria.txt,not allowed to enroll in scientific or health colleges
-How old can my high school certificate be for KSU Medicine?,KSU,KSU_admission_criteria.txt,College of Medicine
-Is Midwifery at KSU open to male students?,KSU,KSU_bachelor_programs_2026_2027.txt,Science in Midwifery
-هل يتاح تخصص اللغة اليابانية للطالبات في جامعة الملك سعود؟,KSU,KSU_bachelor_programs_2026_2027.txt,Japanese Language and Translation
+How old can my high school certificate be for KSU Medicine?,KSU,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,College of Medicine
+Is Midwifery at KSU open to male students?,KSU,KSU_bachelor_programs_2026_2027.txt|KSU_admission_criteria.txt,Science in Midwifery
+هل يتاح تخصص اللغة اليابانية للطالبات في جامعة الملك سعود؟,KSU,KSU_bachelor_programs_2026_2027.txt|KSU_admission_criteria.txt,Japanese Language and Translation
 ما هي شروط القبول العامة في جامعة الملك عبدالعزيز؟,KAU,KAU_admission_guide_1448.txt,شروط القبول العامة
 Does KAU count the STEP test in the weighted score?,KAU,KAU_admission_guide_1448.txt,STEP
-كم مرة يمكن للطالب القبول في الجامعة؟,KAU,KAU_admission_guide_1448.txt,أكثر من فرصتين للقبول
+كم مرة يمكن للطالب القبول في الجامعة؟,KAU,KAU_admission_guide_1448.txt,أكثر من فرصتين للقبول|رقمين جامعيين
 How old can my high school certificate be at KAU?,KAU,KAU_admission_guide_1448.txt,مضى عليها أكثر من خمس سنوات
 How are applicants with severe hearing disability ranked at KAU?,KAU,KAU_admission_guide_1448.txt,الإعاقة السمعية الشديدة بناء على نسبة الثانوية
-What is the weighted average formula at IAU?,IAU,IAU_admission_terms.txt,40% of Achievement Test
+What is the weighted average formula at IAU?,IAU,IAU_admission_terms.txt|IAU_acceptance_procedure.txt,40% of Achievement Test|40% Standard Achievement
 How many preferences can I choose at IAU?,IAU,IAU_acceptance_procedure.txt,12 preferences
 Which IAU programs need a personal interview?,IAU,IAU_admission_terms.txt,College of Sharia and Law
 هل يمكنني تعديل رغباتي بعد انتهاء فترة التقديم في جامعة الإمام عبدالرحمن؟,IAU,IAU_acceptance_procedure.txt,cannot modify the preferences

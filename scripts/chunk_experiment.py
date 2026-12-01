@@ -6,8 +6,11 @@ chunk_experiment.py - Phase D: compare chunking configs on the real corpus.
 For each CHUNK_SIZE x CHUNK_OVERLAP it sets the values on `config` IN MEMORY (config.py is not edited),
 rebuilds the index with rag (same university header logic), and measures:
   - chunks, max tokens per chunk, chunks over config.MAX_CHUNK_TOKENS (the model cuts the rest silently)
-  - hit@1 / hit@4 on eval/retrieval_questions.csv: a hit = a result from expected_file whose text
-    contains expected_text (whitespace-normalized), at rank 1 / in the top 4.
+  - hit@1 / hit@4 on eval/retrieval_questions.csv: a hit = a result whose (file, text) is a valid
+    alternative pair and whose chunk text contains that text (whitespace-normalized).
+    expected_file and expected_text may list alternatives with "|"; a pair (file, text) is valid when
+    the text appears in that file. Every file and every text must be in at least one valid pair.
+  - strict_hit@1 / strict_hit@4: the old rule, only the FIRST file and FIRST text count.
 Writes results/chunking.csv and prints a table. The current config (from config.py) is marked with *.
 """
 import contextlib
@@ -35,16 +38,26 @@ def norm(text):
 def load_questions():
     with open(QUESTIONS_FILE, encoding="utf-8", newline="") as f:
         questions = list(csv.DictReader(f))
-    # every expected phrase must really be in its file, or the test set is wrong
+    # every alternative must really be in the corpus, or the test set is wrong
     for q in questions:
-        body = norm(rag.read_file(config.CORPUS_DIR / q["expected_file"]))
-        if norm(q["expected_text"]) not in body:
-            raise SystemExit(f"expected_text not found in {q['expected_file']}: {q['expected_text']!r}")
+        files, texts = q["expected_file"].split("|"), [norm(t) for t in q["expected_text"].split("|")]
+        bodies = {f: norm(rag.read_file(config.CORPUS_DIR / f)) for f in files}
+        q["pairs"] = {(f, t) for f in files for t in texts if t in bodies[f]}
+        q["strict"] = (files[0], texts[0])
+        for f in files:
+            if not any(pf == f for pf, _ in q["pairs"]):
+                raise SystemExit(f"{q['question']!r}: no expected_text found in {f}")
+        for t in texts:
+            if not any(pt == t for _, pt in q["pairs"]):
+                raise SystemExit(f"{q['question']!r}: {t!r} not found in any expected_file")
+        if q["strict"] not in q["pairs"]:
+            raise SystemExit(f"{q['question']!r}: first text not found in first file")
     return questions
 
 
-def is_hit(hit, q):
-    return hit["source"] == q["expected_file"] and norm(q["expected_text"]) in norm(hit["text"])
+def is_hit(hit, q, strict=False):
+    pairs = [q["strict"]] if strict else q["pairs"]
+    return any(hit["source"] == f and t in norm(hit["text"]) for f, t in pairs)
 
 
 def run(chunk_size, overlap, documents, questions):
@@ -55,11 +68,13 @@ def run(chunk_size, overlap, documents, questions):
     tokenizer = rag.embedder().tokenizer
     tokens = [len(tokenizer(c["text"])["input_ids"]) for c in chunks]
 
-    hit1 = hit4 = 0
+    hit1 = hit4 = strict1 = strict4 = 0
     misses = []
     for q in questions:
         hits = rag.search_docs(q["question"], k=K, index=index, university=q["university"] or None)
         hit1 += bool(hits) and is_hit(hits[0], q)
+        strict1 += bool(hits) and is_hit(hits[0], q, strict=True)
+        strict4 += any(is_hit(h, q, strict=True) for h in hits)
         found = any(is_hit(h, q) for h in hits)
         hit4 += found
         if not found:
@@ -75,6 +90,8 @@ def run(chunk_size, overlap, documents, questions):
         "over_128": sum(t > config.MAX_CHUNK_TOKENS for t in tokens),
         "hit@1": f"{hit1 / n:.2f}",
         "hit@4": f"{hit4 / n:.2f}",
+        "strict_hit@1": f"{strict1 / n:.2f}",
+        "strict_hit@4": f"{strict4 / n:.2f}",
         "questions": n,
     }, misses
 
@@ -104,10 +121,10 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
 
-    cols = ["chunk_size", "overlap", "current", "chunks", "max_tokens", "over_128", "hit@1", "hit@4"]
-    print("\n" + "  ".join(f"{c:>10}" for c in cols))
+    cols = [c for c in rows[0] if c != "questions"]
+    print("\n" + "  ".join(f"{c:>12}" for c in cols))
     for row in rows:
-        print("  ".join(f"{str(row[c]):>10}" for c in cols))
+        print("  ".join(f"{str(row[c]):>12}" for c in cols))
     print(f"\n{len(questions)} questions, k={K}. * = current config. Saved {RESULTS_FILE.relative_to(ROOT)}")
 
 
