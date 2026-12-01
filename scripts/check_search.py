@@ -61,6 +61,20 @@ def main():
     check("5 STEP question (KAU) -> KAU chunk with STEP in top 4", bool(step), f"{step or 'none'}")
     show(hits)
 
+    # 5b. the university name in the query must not drown the question (live bug: the name matched every
+    # KAU header equally, so the STEP chunk ranked 13th). With a filter, names are stripped from the query.
+    stripped = rag.strip_university_names("STEP جامعة الملك عبدالعزيز", "KAU")
+    check("5b university name stripped from the query", stripped == "STEP", repr(stripped))
+    hits = rag.search_docs("هل تحسب درجة اختبار STEP في جامعة الملك عبدالعزيز؟", index=index, university="KAU")
+    step = [hit["id"] for hit in hits if hit["university"] == "KAU" and "STEP" in hit["text"]]
+    check("5b Arabic STEP question (KAU) -> KAU STEP chunk in top 4", bool(step), f"{step or 'none'}")
+    show(hits)
+    # Once the name is gone the live query is one word ("STEP"), weak for any embedding model: INFO until
+    # keyword (BM25) scoring lands, then this becomes a PASS/FAIL check.
+    hits = rag.search_docs("STEP جامعة الملك عبدالعزيز", k=20, index=index, university="KAU")
+    rank = next((i for i, hit in enumerate(hits, 1) if "STEP" in hit["text"]), None)
+    print(f"INFO  5b live query 'STEP جامعة الملك عبدالعزيز' (KAU) -> STEP chunk at rank {rank}")
+
     # 6. three chunks with their header and metadata
     print("\n6 sample chunks")
     for prefix in ("KAU", "KFUPM", universities.GENERAL):

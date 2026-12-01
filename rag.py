@@ -282,6 +282,28 @@ def university_filter(university, include_general=True):
     return {"university": {"$in": [prefix, universities.GENERAL]}}
 
 
+def strip_university_names(query, prefix):
+    """Remove one university's names and aliases (universities.csv) from a query.
+
+    With a university filter on, every chunk of that university starts with the same header holding its
+    name, so the name in the query matches all of them equally and drowns the words that matter:
+    "STEP جامعة الملك عبدالعزيز" ranked the KAU STEP chunk 13th. An Arabic name also takes a glued
+    prefix letter with it (بجامعة -> gone). If nothing is left, the query is returned unchanged.
+    """
+    table = universities.load()
+    if prefix not in table:
+        return query
+    names = sorted(universities._names(table[prefix]), key=len, reverse=True)  # longest first
+    stripped = query
+    for name in names:
+        if re.search(r"[A-Za-z]", name):
+            stripped = universities._pattern(name).sub(" ", stripped)
+        else:
+            stripped = re.sub(rf"(?:[وفبلك]{{1,2}})?{re.escape(name)}", " ", stripped)
+    stripped = " ".join(stripped.split())
+    return stripped if re.search(r"\w", stripped) else query
+
+
 def search_docs(query, k=None, index=None, university=None, include_general=True):
     """Find the k chunks closest in meaning to the query, best first.
 
@@ -291,9 +313,13 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
     Returns: [{"id", "text", "source", "chunk", "university", "url", "score"}, ...], highest score first.
     "score" is a Python float, 1 - distance (higher = closer in meaning). Fewer than k results can come
     back when the filter leaves fewer chunks.
+    With a university filter, that university's names are removed from the query first
+    (strip_university_names): the filter already does their job.
     """
     k = k or config.TOP_K
     where = university_filter(university, include_general)  # before get_index(): fails fast
+    if university is not None:
+        query = strip_university_names(query, university.strip().upper())
     index = index or get_index()
 
     if index["settings"] != _settings():
