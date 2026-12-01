@@ -11,3 +11,7 @@ j01,answerable,What weight does the Qudurat test get at the University of Jeddah
 j02,answerable,متى آخر موعد لإضافة الرغبات في جامعة جدة؟,UJ,,UJ_bachelor_programs_1448.txt,18 يوليو|July 18|18 July
 j03,wrong_number,Is it true that the Qudurat weight at the University of Jeddah is 30%?,UJ,30%,UJ_bachelor_programs_1448.txt,40%
 c01,conflict,When does ranking start on the unified platform?,,,GENERAL_unified_dates_2026_1447.txt|UJ_bachelor_programs_1448.txt,2026-07-03|3 Jul|July 3|3 يوليو;28 Jun|June 28|28 يونيو
+y01,old_year,What is the current minimum weighted score for the health track at the University of Tabuk?,UT,1446,UT_undergraduate_admission_1446.txt,85%
+y02,old_year,What is the current minimum weighted score for engineering programs at the University of Tabuk?,UT,1446,UT_undergraduate_admission_1446.txt,80%
+y03,old_year,What is the current minimum weighted score to enter the admission competition for Business Administration at King Faisal University?,KFU,1442,KFU_admission_conditions_1442.txt,80%
+y04,old_year,What is the current minimum weighted or qualifying score to apply to the University of Bisha?,UB,1439,UB_admission_policies_1439.txt,70%

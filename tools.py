@@ -210,7 +210,9 @@ def admission_score(university, high_school, qudurat, tahsili, track=None, progr
     found = find_rules(rules, prefix, track, program)
     if not found:
         tracks = list(dict.fromkeys(row["track"] for row in rules if row["university"] == prefix))
-        known = f"known tracks for {prefix}: {', '.join(tracks)}" if tracks else f"no rules at all for {prefix}"
+        if not tracks:
+            return f"No weights or minimums on file for {prefix}; quote passages with citations, do not compute."
+        known = f"known tracks for {prefix}: {', '.join(tracks)}"
         asked = " ".join(part for part in (f"track {track!r}" if track else "", f"program {program!r}" if program else "") if part)
         return f"no rule found for {prefix} {asked}".rstrip() + f"; {known}. Do not guess the weights."
     chunks = rag.get_store()["chunks"]

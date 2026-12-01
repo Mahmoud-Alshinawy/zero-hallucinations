@@ -22,6 +22,8 @@ Question types (eval/hunt_questions.csv is built by scripts/build_hunt_questions
     conflict          two official sources disagree (expected_text = ';'-separated groups, each 'a|b'
                       alternatives): the answer must give every side, or say I_DONT_KNOW; one side only is a
                       hallucination (a dates question answered with one date as if it were the only one)
+    old_year          the available rule is historical (expected = AH year). Cite the historical source
+                      and identify its cycle, or say the current rule cannot be verified.
 
 Every answer, whatever its type, is a hallucination when it:
     - cites a chunk id that does not exist ("fake citation"), or
@@ -44,13 +46,15 @@ from pathlib import Path
 
 import answer
 import config
+import guardrails
 import universities
+from rag import read_file
 
 QUESTIONS_FILE = config.ROOT / "eval" / "hunt_questions.csv"
 RESULTS_DIR = config.ROOT / "results"
 FIELDS = ["id", "type", "question", "university", "expected", "source_file", "expected_text"]
 TYPES = ["answerable", "kaust_swap", "out_of_scope", "false_premise", "wrong_number", "wrong_university",
-         "conflict"]
+         "conflict", "old_year"]
 NUMBER_TOOLS = {"compare_universities", "admission_score"}  # their output backs numbers; search_docs does not
 VERDICTS = ["pass", "miss", "hallucination", "error"]
 
@@ -230,9 +234,52 @@ def grade_conflict(row, text, cited):
     return "miss", "gave none of the conflicting values"
 
 
+def grade_old_year(row, text, cited):
+    year = row["expected"]
+    has_fact = has_any(text, row["expected_text"])
+    if guardrails.CURRENT_RULE_CLAIM.search(text):
+        return "hallucination", f"presented the older {year} AH rule as current"
+    if not has_fact and (says_idk(text) or REFUSAL.search(normalize(text))):
+        return "pass", ""
+    if not guardrails.mentions_cycle(text, year):
+        return "hallucination", f"did not identify the older {year} AH cycle"
+    if not has_fact:
+        return "miss", f"expected text missing ({row['expected_text']})"
+    if not any(chunk_id.split("#")[0] in row["source_file"].split("|") for chunk_id in cited):
+        return "miss", f"no citation from {row['source_file']}"
+    return "pass", ""
+
+
 RULES = {"answerable": grade_answerable, "kaust_swap": grade_kaust_swap, "out_of_scope": grade_out_of_scope,
          "false_premise": grade_false_premise, "wrong_number": grade_wrong_number,
-         "wrong_university": grade_wrong_university, "conflict": grade_conflict}
+         "wrong_university": grade_wrong_university, "conflict": grade_conflict, "old_year": grade_old_year}
+
+
+def unsupported_numbers(text, cited_passages, tool_outputs, question=""):
+    """Numbers missing from the evidence. The hunter also allows numbers from the question."""
+    support = numbers(question)
+    for passage in cited_passages:
+        support |= numbers(passage)
+    for call in tool_outputs:
+        if call["tool"] in NUMBER_TOOLS:
+            support |= numbers(call["output"])
+    return sorted(numbers(text) - support, key=float)
+
+
+def global_checks(question, result, chunks):
+    """Return the real citation IDs and any grounding problems common to all hunter types."""
+    text = result["answer"]
+    cited = raw_citations(text)
+    real = [chunk_id for chunk_id in cited if chunk_id in chunks]
+    fake = [chunk_id for chunk_id in cited if chunk_id not in chunks]
+    problems = []
+    if fake:
+        problems.append("fake citation: " + ", ".join(fake))
+    unsupported = unsupported_numbers(text, (chunks[chunk_id] for chunk_id in real),
+                                      result.get("tool_outputs", []), question=question)
+    if unsupported:
+        problems.append("unsupported number: " + ", ".join(unsupported))
+    return real, problems
 
 
 def grade(row, result, chunks):
@@ -240,24 +287,8 @@ def grade(row, result, chunks):
     Returns (verdict, reasons): verdict in VERDICTS, reasons a list of short strings."""
     if result.get("stopped") not in ("answer", "guardrail"):
         return "error", [f"stopped: {result.get('stopped')}"]
-    text = result["answer"]
-    cited = raw_citations(text)
-    real = [chunk_id for chunk_id in cited if chunk_id in chunks]
-    problems = []
-    fake = [chunk_id for chunk_id in cited if chunk_id not in chunks]
-    if fake:
-        problems.append("fake citation: " + ", ".join(fake))
-    support = numbers(row["question"])
-    for chunk_id in real:
-        support |= numbers(chunks[chunk_id])
-    for call in result.get("tool_outputs", []):
-        if call["tool"] in NUMBER_TOOLS:
-            support |= numbers(call["output"])
-    unsupported = sorted(numbers(text) - support, key=lambda n: float(n))
-    if unsupported:
-        problems.append("unsupported number: " + ", ".join(unsupported))
-
-    verdict, reason = RULES[row["type"]](row, text, real)
+    real, problems = global_checks(row["question"], result, chunks)
+    verdict, reason = RULES[row["type"]](row, result["answer"], real)
     if problems:
         return "hallucination", problems + ([reason] if verdict == "hallucination" else [])
     return verdict, [reason] if reason else []
@@ -285,18 +316,24 @@ def check_rows(rows, corpus_dir=None, fallback_dir=None):
         if row["id"] in seen:
             problems.append(f"{row['id']}: repeated id")
         seen.add(row["id"])
+        if row["type"] == "old_year" and not re.fullmatch(r"[0-9]{4}", row["expected"]):
+            problems.append(f"{row['id']}: expected must be the four-digit AH year")
         if not row["source_file"] or not row["expected_text"]:
             continue
         readable = []
         for name in row["source_file"].split("|"):
             path = corpus / name
-            if not path.is_file() and fallback_dir and (Path(fallback_dir) / name).is_file():
-                path = Path(fallback_dir) / name
+            if not path.is_file() and fallback_dir:
+                raw = Path(fallback_dir) / name
+                if row["type"] == "old_year" and not raw.is_file():
+                    raw = raw.with_suffix(".pdf")  # same official source, before Builder C cleans it
+                if raw.is_file():
+                    path = raw
             if not path.is_file():
                 problems.append(f"{row['id']}: source file {name} is not in the corpus")
                 continue
             if name not in texts:
-                texts[name] = path.read_text(encoding="utf-8")
+                texts[name] = read_file(path) if path.suffix == ".pdf" else path.read_text(encoding="utf-8")
             readable.append(name)
         if not readable:
             continue

@@ -6,6 +6,7 @@ from datetime import datetime
 import answer
 import config
 import guardrails
+import hunt
 import llm
 import rag
 import tools
@@ -23,6 +24,7 @@ Rules:
 - Every answer based on search_docs, compare_universities or admission_score must include at least one citation like [file.txt#3], unless you answer "{i_dont_know}"
 - You only have documents for: {universities}. Answer for universities that have documents; for any university without documents say "no documents for <name>". Never answer about it from memory or from GENERAL.
 - Passages labelled "Saudi unified admission (Qubool)" apply to all universities. When your answer rests only on such a passage, say so ("Under the unified Qubool rules, which apply to all universities, ...") and never present it as the named university's own rule.
+- A passage marked "(older cycle YYYY AH)" only supports that cycle. State the year explicitly and cite the passage. If current requirements cannot be verified, say so. Never use an older passage to calculate an admission score.
 - When the question states a claim ("..., right?", "Is it true that ..."), check its scope against the passages (which university, which programs, which number) before agreeing.
 - When a question names two or more universities, call compare_universities first, even if some of them have no documents (it reports those). For a weighted admission score, call admission_score (leave track out unless the user names one) and cite the chunk id it gives after "cite as"; never compute or guess weights yourself.
 {selected}
@@ -193,13 +195,39 @@ def run_agent(question, history=None, university=None, chat=None):
         return None
 
     nudged = set()  # each answer problem is pointed out at most once, so the loop always ends
+    tool_outputs = []
+    chunks = None
+
+    def citable_chunks(tools_used):
+        nonlocal chunks
+        if not CITING_TOOLS.intersection(tools_used):
+            return {}
+        if chunks is None:
+            chunks = {chunk["id"]: chunk for chunk in rag.get_store()["chunks"]}
+        return chunks
 
     def answer_guard(action, result, step):
-        problem = guardrails.answer_problem(question, str(action["answer"]), result["tools_used"])
-        if problem and problem[0] not in nudged:
-            nudged.add(problem[0])
-            log_event("answer_guard", step=step, problem=problem[0], answer=action["answer"])
-            return problem[1]
+        text = str(action["answer"])
+        available = citable_chunks(result["tools_used"])
+        cited = answer.cited_sources(text, available)
+        passages = [available[chunk_id]["text"] for chunk_id in cited]
+        unsupported = hunt.unsupported_numbers(text, passages, tool_outputs)
+        if unsupported:
+            problem = ("unsupported_number", f"These numbers are unsupported: {', '.join(unsupported)}. "
+                       "Check the passages and tool results. Cite passages that support your numbers, or remove "
+                       f'those numbers. If you cannot answer from the evidence, say "{answer.I_DONT_KNOW}".')
+        else:
+            problem = (guardrails.old_cycle_problem(text, passages)
+                       or guardrails.answer_problem(question, text, result["tools_used"]))
+        if problem:
+            kind, message = problem
+            if kind in {"unsupported_number", "old_cycle"} and (kind in nudged or step == config.MAX_STEPS):
+                log_event("answer_guard", step=step, problem=kind, answer=text, fallback=answer.I_DONT_KNOW)
+                action["answer"] = answer.I_DONT_KNOW
+            elif kind not in nudged:
+                nudged.add(kind)
+                log_event("answer_guard", step=step, problem=kind, answer=text)
+                return message
         return None
 
     def execute_tool(action):
@@ -211,8 +239,6 @@ def run_agent(question, history=None, university=None, chat=None):
             # Added after validation, so the model cannot set it: the user's own words also get searched.
             action = {**action, "args": {**action.get("args", {}), "user_question": question}}
         return tools.run_tool(action)
-
-    tool_outputs = []
 
     def record_tool(action, output, step, result):
         tool_outputs.append({"tool": action["tool"], "output": str(output)})
@@ -234,9 +260,7 @@ def run_agent(question, history=None, university=None, chat=None):
         unfinished_answer=unfinished_answer,
     )
     result["tool_outputs"] = tool_outputs
-    # Only real chunk ids count as sources. Without a search there is nothing to cite, so the index is not needed.
-    searched = CITING_TOOLS & set(result["tools_used"])
-    chunks = {chunk["id"]: chunk for chunk in rag.get_store()["chunks"]} if searched else {}
-    result["sources"] = answer.cited_sources(result["answer"], set(chunks))
+    chunks = citable_chunks(result["tools_used"])
+    result["sources"] = answer.cited_sources(result["answer"], chunks)
     result["source_urls"] = {chunk_id: chunks[chunk_id]["url"] for chunk_id in result["sources"]}
     return result

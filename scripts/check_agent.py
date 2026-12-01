@@ -9,6 +9,7 @@ For a run against the real LLM, use scripts/smoke_live.py (costs API calls, not 
 import json
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import agent  # noqa: E402
@@ -106,7 +107,8 @@ def check_admission_score():
           and "Medicine" not in out, out.splitlines()[-1])
 
     out = s("KAU", 90, 80, 85)
-    check("admission_score KAU -> no rule found", out.startswith("no rule found") and "no rules at all for KAU" in out, out)
+    check("admission_score KAU -> no weights or minimums on file",
+          out == "No weights or minimums on file for KAU; quote passages with citations, do not compute.", out)
     out = s("KFUPM", 90, 80, 85, track="sat")
     check("admission_score KFUPM sat -> no rule + known tracks", "known tracks for KFUPM: primary, vacancies" in out, out)
     out = s("KSU", 90, 80, 85, track="academic_excellence", program="Nursing")
@@ -237,7 +239,7 @@ def check_agent_loop():
     scored = agent.run_agent("KSU Medicine with 95/90/92?", chat=fake_chat([
         {"tool": "admission_score", "args": {"university": "KSU", "high_school": 95, "qudurat": 90, "tahsili": 92,
                                              "program": "Medicine"}}, cite_score]))
-    check("admission_score citation -> source_urls", len(scored["source_urls"]) == 1
+    check("admission_score citation -> source_urls", scored["steps"] == 2 and len(scored["source_urls"]) == 1
           and list(scored["source_urls"].values())[0].startswith("https://"), scored["source_urls"])
 
     urls = result["source_urls"]
@@ -245,7 +247,7 @@ def check_agent_loop():
           and all(u.startswith("https://") for u in urls.values()), urls)
 
     # 8. the confirm guard: "..., right?" answered "Yes" is sent back once; a plain question's "Yes" is not
-    chat = fake_chat([{"answer": "Yes, 90% for all programs."}, {"answer": "No, only some programs need 90%."}])
+    chat = fake_chat([{"answer": "Yes, for all programs."}, {"answer": "No, only for some programs."}])
     confirmed = agent.run_agent("KSU requires a 90% weighted score for all programs, right?", chat=chat)
     check("confirm guard: 'right?' + 'Yes' is sent back", "Before confirming" in chat.seen[1]
           and confirmed["answer"].startswith("No"), confirmed["answer"])
@@ -256,9 +258,77 @@ def check_agent_loop():
     chat = fake_chat([{"answer": "Yes, KSU offers Midwifery."}])
     plain = agent.run_agent("Does KSU offer Midwifery?", chat=chat)
     check("confirm guard: a plain question's 'Yes' stands", plain["steps"] == 1 and plain["stopped"] == "answer")
-    chat = fake_chat([{"answer": "Yes, 90% for all."}])
+    chat = fake_chat([{"answer": "Yes, for all."}])
     stubborn = agent.run_agent("KSU requires 90% for all programs, right?", chat=chat)
     check("confirm guard: points it out only once", stubborn["stopped"] == "answer" and stubborn["steps"] == 2)
+
+
+def check_number_guard():
+    chunks = [
+        {"id": "KSU_test.txt#1", "text": "The high school weight is 30%.", "url": "https://example.test/ksu"},
+        {"id": "KSU_test.txt#2", "text": "Another program has a 60% weight.", "url": "https://example.test/ksu"},
+    ]
+    search = {"tool": "search_docs", "args": {"query": "KSU weights"}}
+    wrong = {"answer": "The high school weight is 60% [KSU_test.txt#1]."}
+    right = {"answer": "The high school weight is 30% [KSU_test.txt#1]."}
+    question = "Is 60% the high school weight at KSU?"
+    with patch.object(rag, "get_store", return_value={"chunks": chunks}), \
+            patch.object(tools, "run_tool", return_value=answer.format_sources(chunks)):
+        chat = fake_chat([search, wrong, right])
+        fixed = agent.run_agent(question, chat=chat)
+        check("number guard: an uncited number is returned for one successful correction",
+              "These numbers are unsupported: 60" in chat.seen[2] and fixed["steps"] == 3
+              and fixed["answer"] == right["answer"] and fixed["sources"] == ["KSU_test.txt#1"])
+
+        chat = fake_chat([search, wrong, {"answer": "It is 50% [KSU_test.txt#1]."}])
+        failed = agent.run_agent(question, chat=chat)
+        check("number guard: a second unsupported answer returns uncertainty without citations",
+              failed["steps"] == 3 and failed["stopped"] == "answer" and failed["answer"] == answer.I_DONT_KNOW
+              and failed["sources"] == [] and failed["source_urls"] == {}
+              and json.loads(failed["history"][-1]["content"]) == {"answer": answer.I_DONT_KNOW})
+
+        with patch.object(config, "MAX_STEPS", 2):
+            exhausted = agent.run_agent(question, chat=fake_chat([search, wrong]))
+        check("number guard: unsupported answer on the last step returns uncertainty",
+              exhausted["steps"] == 2 and exhausted["answer"] == answer.I_DONT_KNOW)
+
+
+def check_old_cycle():
+    chunk = {"id": "UT_undergraduate_admission_1446.txt#5",
+             "text": "University of Tabuk (UT) (older cycle 1446 AH) admission: Health minimum 85%.",
+             "url": "https://example.test/ut"}
+    search = {"tool": "search_docs", "args": {"query": "University of Tabuk health track"}}
+    question = "What is the current health track admission minimum?"
+    present = "The current minimum weighted score is 85%, according to the 1446 AH guide."
+    historical = "In 1446 AH, the minimum was 85%. I can’t verify the current minimum."
+    citation = f"[{chunk['id']}]"
+    wrong = {"answer": f"{present} {citation}"}
+    right = {"answer": f"{historical} {citation}"}
+
+    check("old cycle: system prompt explains the header", "(older cycle YYYY AH)" in agent.system_prompt())
+    check("old cycle: Arabic digits in the year label are accepted",
+          guardrails.old_cycle_problem("كان الحد الأدنى ٨٥٪ في عام ١٤٤٦ هـ.", [chunk["text"]]) is None)
+    check("old cycle: a year in the citation filename does not qualify the answer",
+          guardrails.old_cycle_problem(f"The minimum is 85% {citation}.", [chunk["text"]]) is not None)
+    check("old cycle: current passages need no label", guardrails.old_cycle_problem(wrong["answer"], ["85%."]) is None)
+    with patch.object(rag, "get_store", return_value={"chunks": [chunk]}), \
+            patch.object(tools, "run_tool", return_value=answer.format_sources([chunk])):
+        chat = fake_chat([search, wrong, right])
+        fixed = agent.run_agent(question, chat=chat)
+        check("old cycle: reject Tabuk's current minimum weighted score claim even with the source year",
+              fixed["steps"] == 3 and "1446 AH" in chat.seen[-1]
+              and fixed["answer"] == right["answer"] and fixed["sources"] == [chunk["id"]])
+        accepted = agent.run_agent(question, chat=fake_chat([search, right]))
+        check("old cycle: accept the historical score and uncertainty about the current minimum on the first try",
+              accepted["steps"] == 2 and accepted["answer"] == right["answer"])
+        failed = agent.run_agent(question, chat=fake_chat([search, wrong]))
+        check("old cycle: repeating the current minimum claim returns uncertainty",
+              failed["steps"] == 3 and failed["answer"] == answer.I_DONT_KNOW and not failed["sources"])
+
+    for prefix in ("UT", "KFU", "UB"):
+        out = tools.admission_score(prefix, 95, 85, 88)
+        check(f"admission_score {prefix}: quotes only, no computation",
+              out == f"No weights or minimums on file for {prefix}; quote passages with citations, do not compute.", out)
 
 
 def check_empty_reply():
@@ -412,6 +482,8 @@ def main():
     check_evidence()
     check_search_and_compare()
     check_agent_loop()
+    check_number_guard()
+    check_old_cycle()
     check_empty_reply()
     check_402()
     check_unclassified_program()

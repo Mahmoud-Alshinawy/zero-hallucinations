@@ -54,6 +54,34 @@ YES_ANSWER = re.compile(r"^\W*(yes|correct|that's right|that is right|true|نع�
 CONFIRM_MESSAGE = ("Before confirming, check each part of the claim against your passages (which university, which "
                    "programs, which number). Say Yes only if a passage states exactly that; otherwise say No and state "
                    "what the passages actually say, with citations.")
+OLDER_CYCLE_HEADER = re.compile(r"\(older cycle (\d{4}) AH\)", re.IGNORECASE)
+CITED_CHUNK = re.compile(r"\[[^\[\]]*#\d+[^\[\]]*\]")
+CYCLE_YEAR = re.compile(r"\b(?:in|from|for|year|cycle|عام|لسنة|لسنه)\s+(\d{4})(?!\d)"
+                        r"|(?<!\d)(\d{4})(?:\s*[/–-]\s*\d{4})?\s*(?:AH|هـ?|هجرية)\b", re.IGNORECASE)
+CURRENT_RULE_CLAIM = re.compile(
+    r"\bcurrent\s+(?:[\w-]+\s+){0,5}(?:minimum|cutoff|threshold|requirement)\s+"
+    r"(?:(?:weighted|qualifying|admission|score|gpa|percentage)\s+){0,4}is\s+(?:at least\s+)?\d"
+    r"|\bcurrently\s+(?:requires?|needs?)\s+(?:at least\s+)?\d"
+    r"|\b(?:الحد الأدنى|المعدل المطلوب)\s+(?:الحالي\s+(?:هو\s+)?|هو\s+حاليًا\s+)\d", re.IGNORECASE)
+
+
+def mentions_cycle(text, year):
+    """The answer identifies the historical year in its own wording, outside the citation ID."""
+    text = CITED_CHUNK.sub(" ", text.replace("**", ""))
+    return any(int(match[1] or match[2]) == int(year) for match in CYCLE_YEAR.finditer(text))
+
+
+def old_cycle_problem(answer_text, cited_passages):
+    """Require a cycle label when the answer uses a passage marked as historical."""
+    historical = [OLDER_CYCLE_HEADER.search(passage) for passage in cited_passages]
+    years = {match[1] for match in historical if match}
+    missing = [year for year in sorted(years) if not mentions_cycle(answer_text, year)]
+    if missing or (years and all(historical) and CURRENT_RULE_CLAIM.search(answer_text)):
+        cycles = ", ".join(f"{year} AH" for year in sorted(years))
+        return "old_cycle", (f"The cited passages are from older admission cycles ({cycles}). State the cycle "
+                             "explicitly when quoting its requirements. Say when current requirements cannot "
+                             f'be verified, or answer "{answer.I_DONT_KNOW}".')
+    return None
 
 
 def answer_problem(question, answer_text, tools_used):

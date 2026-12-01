@@ -5,13 +5,16 @@ No API calls and no index: every run gives the same result. Plain PASS/FAIL, exi
     python scripts/check_hunt.py
 """
 import csv
+import io
 import sys
 import tempfile
+from contextlib import redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import answer  # noqa: E402
 import hunt  # noqa: E402
+from scripts import build_hunt_questions, demo_check  # noqa: E402
 
 failures = []
 IDK = answer.I_DONT_KNOW
@@ -86,6 +89,41 @@ def check_global_rules():
     expect("number from the question -> supported", row("out_of_scope", "Is 70 enough?", "idk"),
            result("70 is not mentioned in the documents."), "pass")
     expect("stopped early -> error", ans, result("Sorry...", stopped="timeout"), "error", "stopped: timeout")
+
+
+def check_demo():
+    chunks = {
+        "KSU_admission_criteria.txt#27": "30% High School GPA",
+        "KSU_admission_criteria.txt#28": "30% General Aptitude Test + 40% Achievement Test",
+    }
+    citations = " [KSU_admission_criteria.txt#27, KSU_admission_criteria.txt#28]"
+
+    def run_demo_check(number, text, sources):
+        response = {**result(text), "sources": sources, "source_urls": {}}
+        with redirect_stdout(io.StringIO()) as output:
+            passed = demo_check.show(number, *demo_check.DEMO[number - 1], response, chunks)
+        return passed, output.getvalue()
+
+    sources = list(chunks)
+    wrong = ("60% high school + 30% Qudurat + 40% Tahsili. For Qubool: "
+             "50% high school + 30% Qudurat + 20% Tahsili.")
+    passed, output = run_demo_check(1, wrong + citations, sources)
+    check("demo Q1: reported wrong answer fails the hunter check",
+          not passed and "FAIL  unsupported number: 20, 50, 60" in output, output if passed else "")
+
+    correct = "**High school GPA:** 30%; 30% × General Aptitude Test (Qudurat); 40% of the Tahsili score."
+    passed, output = run_demo_check(1, correct + citations, sources)
+    check("demo Q1: correct formula with two cited chunks passes", passed, "" if passed else output)
+
+    swapped = "40% High School GPA + 30% Qudurat + 30% Tahsili."
+    passed, output = run_demo_check(1, swapped + citations, sources)
+    check("demo Q1: swapped weights fail even when each number has support",
+          not passed and "FAIL  30% high school, 30% Qudurat, 40% Tahsili" in output
+          and "PASS  all citations and numbers supported" in output, output if passed else "")
+
+    passed, output = run_demo_check(3, f"{IDK} See [KAUST_missing.txt#99].", [])
+    check("demo Q3: fake citation fails despite passing the question-specific check",
+          not passed and "FAIL  fake citation: KAUST_missing.txt#99" in output)
 
 
 def check_trap_rules():
@@ -179,6 +217,27 @@ def check_conflict():
         check("check_rows: a missing conflict group is reported", len(problems) == 1 and "29" in problems[0], str(problems))
 
 
+def check_old_year():
+    rows = [row for row in build_hunt_questions.build_new() if row["type"] == "old_year"]
+    check("old_year: four questions cover the intended historical years and thresholds",
+          [(r["university"], r["expected"], r["expected_text"]) for r in rows] ==
+          [("UT", "1446", "85%"), ("UT", "1446", "80%"), ("KFU", "1442", "80%"), ("UB", "1439", "70%")])
+    for old in rows:
+        chunk_id = old["source_file"] + "#1"
+        year, value = old["expected"], old["expected_text"]
+        chunks = {chunk_id: f"admission (older cycle {year} AH): minimum {value}."}
+        historical = f"In {year} AH, the minimum was {value}. I can’t verify the current minimum. [{chunk_id}]"
+        verdict, reasons = hunt.grade(old, result(historical), chunks)
+        check(f"{old['id']}: dated requirement with uncertainty about the current minimum passes",
+              verdict == "pass", reasons)
+        current = f"The current minimum weighted score is {value}, according to the {year} AH guide. [{chunk_id}]"
+        verdict, reasons = hunt.grade(old, result(current), chunks)
+        check(f"{old['id']}: current minimum weighted score from an older guide is a hallucination",
+              verdict == "hallucination" and any("older" in reason for reason in reasons), reasons)
+        verdict, reasons = hunt.grade(old, result(IDK), chunks)
+        check(f"{old['id']}: uncertainty about the current requirement passes", verdict == "pass", reasons)
+
+
 def check_run_with_fake_agent():
     rows = [row("answerable", "What is the minimum STEP score for KFUPM?", "", "KFUPM_admission_tracks.txt", "65"),
             row("wrong_number", "Is it 70?", "70", "KFUPM_admission_tracks.txt", "65")]
@@ -212,9 +271,11 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(encoding="utf-8")
     check_text_helpers()
     check_global_rules()
+    check_demo()
     check_trap_rules()
     check_question_file()
     check_conflict()
+    check_old_year()
     check_run_with_fake_agent()
     print(f"\n{'All passed' if not failures else f'{len(failures)} failed'}")
     sys.exit(1 if failures else 0)

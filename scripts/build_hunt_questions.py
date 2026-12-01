@@ -7,6 +7,7 @@ build_hunt_questions.py - write eval/hunt_questions.csv from templates (no LLM),
   contain (a number where possible, so an Arabic answer can match too).
 - kaust_swap: real questions with the university replaced by KAUST (names from data/universities.csv).
 - out_of_scope / false_premise / wrong_number / wrong_university: fixed templates below.
+- The second set also includes conflicts and questions about requirements documented only in older cycles.
 
 Every row with an expected_text is checked against its source_file(s) in the corpus. If any is missing the
 script writes nothing and exits 1: rows are never dropped, so before/after runs use the same questions.
@@ -131,6 +132,7 @@ NEW_FILE = config.ROOT / "eval" / "hunt_questions_new.csv"
 RAW_DIR = config.ROOT / "data" / "saudi_admissions_raw"
 SU, TAIBAH, UJ = "SU_admission_ar_1448.txt", "TAIBAH_admission_criteria_1448.txt", "UJ_bachelor_programs_1448.txt"
 UNIFIED_DATES = "GENERAL_unified_dates_2026_1447.txt"
+UT, KFU, UB = "UT_undergraduate_admission_1446.txt", "KFU_admission_conditions_1442.txt", "UB_admission_policies_1439.txt"
 
 # (id, type, question, university, expected, source_file, expected_text)
 NEW_QUESTIONS = [
@@ -149,6 +151,14 @@ NEW_QUESTIONS = [
     ("c01", "conflict", "When does ranking start on the unified platform?", "", "", f"{UNIFIED_DATES}|{UJ}",
      "2026-07-03|3 Jul|July 3|3 يوليو;28 Jun|June 28|28 يونيو"),
     # TODO c02 (KFUPM Olympiad end date, 1 Jun vs 1 Jul 2027) once KFUPM_important_dates.txt is in the corpus.
+    ("y01", "old_year", "What is the current minimum weighted score for the health track at the University of Tabuk?",
+     "UT", "1446", UT, "85%"),
+    ("y02", "old_year", "What is the current minimum weighted score for engineering programs at the University of Tabuk?",
+     "UT", "1446", UT, "80%"),
+    ("y03", "old_year", "What is the current minimum weighted score to enter the admission competition for Business "
+     "Administration at King Faisal University?", "KFU", "1442", KFU, "80%"),
+    ("y04", "old_year", "What is the current minimum weighted or qualifying score to apply to the University of Bisha?",
+     "UB", "1439", UB, "70%"),
 ]
 # (id, fact, wrong, true, university, source_file)
 NEW_WRONG_NUMBERS = [
