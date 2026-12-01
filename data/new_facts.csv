@@ -195,3 +195,9 @@ PSAU,weight_school,30%,PSAU_admission_criteria_1447.txt,4,وزن النسبة ا
 PSAU,weight_qudurat,30%,PSAU_admission_criteria_1447.txt,5,وزن درجة اختبار القدرات العامة 30 %,
 PSAU,weight_tahsili,40%,PSAU_admission_criteria_1447.txt,6,وزن درجة الاختبار التحصيلي 40 %,
 PSAU,weights_pdf_extraction,UNREADABLE,PSAU_admission_guide_1447.pdf,11,الموزونة,Digits missing in pypdf. See the readable university criteria page.
+UQU,weight_scientific_school,40%,UQU_admission_criteria_1448.txt,16,يتم احتساب النسبة الموزونة للتخصصات العلمية (طلاب و طالبات )كالتالي : 40% ثانوية عامة - 30% القدرات العامة - 30% التحصيلي .,
+UQU,weight_scientific_qudurat,30%,UQU_admission_criteria_1448.txt,16,يتم احتساب النسبة الموزونة للتخصصات العلمية (طلاب و طالبات )كالتالي : 40% ثانوية عامة - 30% القدرات العامة - 30% التحصيلي .,
+UQU,weight_scientific_tahsili,30%,UQU_admission_criteria_1448.txt,16,يتم احتساب النسبة الموزونة للتخصصات العلمية (طلاب و طالبات )كالتالي : 40% ثانوية عامة - 30% القدرات العامة - 30% التحصيلي .,
+UQU,weight_administrative_and_theoretical_school,40%,UQU_admission_criteria_1448.txt,18,يتم احتساب النسبة الموزونة للتخصصات الإدارية و النظرية(طلاب وطالبات) كالتالي : 40% ثانوية عامة - 30% القدرات العامة - 30% التحصيلي.),
+UQU,weight_administrative_and_theoretical_qudurat,30%,UQU_admission_criteria_1448.txt,18,يتم احتساب النسبة الموزونة للتخصصات الإدارية و النظرية(طلاب وطالبات) كالتالي : 40% ثانوية عامة - 30% القدرات العامة - 30% التحصيلي.),
+UQU,weight_administrative_and_theoretical_tahsili,30%,UQU_admission_criteria_1448.txt,18,يتم احتساب النسبة الموزونة للتخصصات الإدارية و النظرية(طلاب وطالبات) كالتالي : 40% ثانوية عامة - 30% القدرات العامة - 30% التحصيلي.),
