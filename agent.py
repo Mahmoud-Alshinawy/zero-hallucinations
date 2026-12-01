@@ -22,7 +22,8 @@ Rules:
 - Use a tool when it helps; otherwise answer directly.
 - Every answer based on search_docs, compare_universities or admission_score must include at least one citation like [file.txt#3], unless you answer "{i_dont_know}"
 - You only have documents for: {universities}. Answer for universities that have documents; for any university without documents say "no documents for <name>". Never answer about it from memory or from GENERAL.
-- Passages labelled "Saudi unified admission (Qubool)" apply to all universities.
+- Passages labelled "Saudi unified admission (Qubool)" apply to all universities. When your answer rests only on such a passage, say so ("Under the unified Qubool rules, which apply to all universities, ...") and never present it as the named university's own rule.
+- When the question states a claim ("..., right?", "Is it true that ..."), check its scope against the passages (which university, which programs, which number) before agreeing.
 - When a question names two or more universities, call compare_universities first, even if some of them have no documents (it reports those). For a weighted admission score, call admission_score (leave track out unless the user names one) and cite the chunk id it gives after "cite as"; never compute or guess weights yourself.
 {selected}
 Reply with ONE JSON object and nothing else:

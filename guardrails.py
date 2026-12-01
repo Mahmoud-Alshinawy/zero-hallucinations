@@ -47,13 +47,22 @@ def check(question, university=None):
 
 
 NO_DOCS = re.compile(r"no documents for ([^.;\n]{1,80})", re.IGNORECASE)
+# A question asking us to confirm a claim: "..., right?", "Is it true that ...", "..., صح؟", "هل صحيح أن ..."
+CONFIRM_QUESTION = re.compile(r"\b(right|correct|true)\s*[?؟]\s*$|\bisn'?t it\s*[?؟]\s*$|^\s*is it true that\b"
+                              r"|(صح|صحيح|أليس كذلك)\s*[?؟]\s*$|^\s*هل صحيح أن", re.IGNORECASE)
+YES_ANSWER = re.compile(r"^\W*(yes|correct|that's right|that is right|true|نعم|صحيح)\b", re.IGNORECASE)
+CONFIRM_MESSAGE = ("Before confirming, check each part of the claim against your passages (which university, which "
+                   "programs, which number). Say Yes only if a passage states exactly that; otherwise say No and state "
+                   "what the passages actually say, with citations.")
 
 
 def answer_problem(question, answer_text, tools_used):
     """A message asking the model to fix its answer, or None when the answer may stand. Checked in code
     because the prompt alone is not followed reliably (live runs, Phase B):
     - "compare": the question names two or more universities but compare_universities was not called;
-    - "no_docs": the answer says "no documents for X" about a university that HAS documents."""
+    - "no_docs": the answer says "no documents for X" about a university that HAS documents;
+    - "confirm": the question asks to confirm a claim and the answer starts with "Yes" (a "90% for all
+      programs, right?" was confirmed from a passage that says 90% for some programs only)."""
     table = universities.load()
     have = set(docs_universities())
     if len(universities.mentioned(question, table)) >= 2 and "compare_universities" not in tools_used:
@@ -65,4 +74,6 @@ def answer_problem(question, answer_text, tools_used):
         names = ", ".join(dict.fromkeys(wrong))
         return "no_docs", (f"You do have documents for {names}. Search them (search_docs with university=...) "
                            f"and answer from the passages, or answer \"{answer.I_DONT_KNOW}\".")
+    if CONFIRM_QUESTION.search(question.strip()) and YES_ANSWER.match(answer_text):
+        return "confirm", CONFIRM_MESSAGE
     return None

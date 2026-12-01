@@ -41,8 +41,14 @@ def get_client():
     return _clients[name]
 
 
+class EmptyReplyError(Exception):
+    """The provider answered, but with no reply text (no choices, or empty content). OpenRouter does this
+    when an upstream model fails; without this check it surfaced as "'NoneType' object is not subscriptable"."""
+
+
 def chat(messages):
-    """Send chat messages to the LLM and return its reply as text (one try, no retries)."""
+    """Send chat messages to the LLM and return its reply as text (one try, no retries).
+    Raises EmptyReplyError when the reply has no text."""
     provider = config.PROVIDERS[config.LLM_PROVIDER]
     response = get_client().chat.completions.create(
         model=provider["model"],
@@ -51,11 +57,19 @@ def chat(messages):
         timeout=config.LLM_TIMEOUT_SECONDS,  # give up on this call after this many seconds
         **provider.get("options", {}),
     )
-    return response.choices[0].message.content or ""
+    choices = getattr(response, "choices", None)
+    message = getattr(choices[0], "message", None) if choices else None
+    content = getattr(message, "content", None)
+    if not content or not content.strip():
+        detail = getattr(response, "error", None)
+        raise EmptyReplyError("the language model sent an empty reply"
+                              + (f" (provider error: {str(detail)[:200]})" if detail else ""))
+    return content
 
 
-# Errors worth trying again: too many requests (429), too slow, network problem, server error (5xx).
-RETRY_ERRORS = (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError)
+# Errors worth trying again: too many requests (429), too slow, network problem, server error (5xx),
+# an empty reply (usually a passing upstream failure).
+RETRY_ERRORS = (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError, EmptyReplyError)
 
 
 def chat_with_retries(messages, log=print):

@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import agent  # noqa: E402
 import answer  # noqa: E402
 import config  # noqa: E402
+import guardrails  # noqa: E402
+import llm  # noqa: E402
 import rag  # noqa: E402
 import tools  # noqa: E402
 
@@ -242,6 +244,61 @@ def check_agent_loop():
     check("source_urls has a url for every cited source", result["sources"] and set(urls) == set(result["sources"])
           and all(u.startswith("https://") for u in urls.values()), urls)
 
+    # 8. the confirm guard: "..., right?" answered "Yes" is sent back once; a plain question's "Yes" is not
+    chat = fake_chat([{"answer": "Yes, 90% for all programs."}, {"answer": "No, only some programs need 90%."}])
+    confirmed = agent.run_agent("KSU requires a 90% weighted score for all programs, right?", chat=chat)
+    check("confirm guard: 'right?' + 'Yes' is sent back", "Before confirming" in chat.seen[1]
+          and confirmed["answer"].startswith("No"), confirmed["answer"])
+    for question in ("هل صحيح أن جامعة الملك سعود تشترط 90%؟", "Is it true that KFUPM's STEP minimum is 70?",
+                     "KFUPM needs 65 on STEP, correct?"):
+        check(f"confirm guard detects {question[:30]!r}",
+              guardrails.answer_problem(question, "Yes.", ["search_docs"]) is not None)
+    chat = fake_chat([{"answer": "Yes, KSU offers Midwifery."}])
+    plain = agent.run_agent("Does KSU offer Midwifery?", chat=chat)
+    check("confirm guard: a plain question's 'Yes' stands", plain["steps"] == 1 and plain["stopped"] == "answer")
+    chat = fake_chat([{"answer": "Yes, 90% for all."}])
+    stubborn = agent.run_agent("KSU requires 90% for all programs, right?", chat=chat)
+    check("confirm guard: points it out only once", stubborn["stopped"] == "answer" and stubborn["steps"] == 2)
+
+
+def check_empty_reply():
+    """An empty or None LLM reply must end as a readable llm_error, never a TypeError."""
+    from types import SimpleNamespace
+
+    class FakeClient:
+        def __init__(self, response):
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=lambda **kwargs: response))
+
+    def reply(choices):
+        return SimpleNamespace(choices=choices, error=None)
+
+    empty_replies = {"choices None": reply(None), "choices []": reply([]),
+                     "content None": reply([SimpleNamespace(message=SimpleNamespace(content=None))]),
+                     "content blank": reply([SimpleNamespace(message=SimpleNamespace(content="  "))])}
+    original_client, original_sleep, original_retries = llm.get_client, llm.time.sleep, config.LLM_MAX_RETRIES
+    llm.time.sleep = lambda seconds: None
+    config.LLM_MAX_RETRIES = 1
+    try:
+        for name, response in empty_replies.items():
+            llm.get_client = lambda response=response: FakeClient(response)
+            try:
+                llm.chat([{"role": "user", "content": "hi"}])
+                raised = None
+            except Exception as error:
+                raised = error
+            check(f"empty reply ({name}) -> EmptyReplyError", isinstance(raised, llm.EmptyReplyError), repr(raised))
+        retries = []
+        try:
+            llm.chat_with_retries([{"role": "user", "content": "hi"}], log=retries.append)
+        except llm.EmptyReplyError:
+            pass
+        check("empty reply is retried", len(retries) == 1, retries)
+        result = agent.run_agent("Hello?", chat=lambda messages, log: llm.chat_with_retries(messages, log=log))
+        check("empty reply -> readable llm_error", result["stopped"] == "llm_error" and readable(result["answer"])
+              and result["answer"].startswith("Sorry"), result["answer"])
+    finally:
+        llm.get_client, llm.time.sleep, config.LLM_MAX_RETRIES = original_client, original_sleep, original_retries
+
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
@@ -251,6 +308,7 @@ def main():
     check_evidence()
     check_search_and_compare()
     check_agent_loop()
+    check_empty_reply()
     print(f"{'ALL PASSED' if not failures else 'FAILED: ' + ', '.join(failures)}")
     return 1 if failures else 0
 
