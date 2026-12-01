@@ -414,3 +414,13 @@ NU,weights_pdf_extraction,UNREADABLE,NU_admission_guide_1447.pdf,8,"النسبة
 الثانويةالقدرات
 تخصصات الدبلوم
 التصميم الداخلي",The pypdf output omits the numbers from the four weight charts on PDF page 8.
+UT,weight_scientific_men_school,40%,UT_undergraduate_admission_1446.txt,36,الثانوية العامة (40%),1446 AH; النسبة الموزونة للتخصصات العلمية (طلاب)
+UT,weight_scientific_men_qudurat,60%,UT_undergraduate_admission_1446.txt,37,اختبار القدرات العامة (60%),1446 AH; النسبة الموزونة للتخصصات العلمية (طلاب)
+UT,weight_literary_men_school,40%,UT_undergraduate_admission_1446.txt,40,الثانوية العامة (40%),1446 AH; النسبة المكافئة للتخصصات الأدبية (طلاب)
+UT,weight_literary_men_qudurat,60%,UT_undergraduate_admission_1446.txt,41,اختبار القدرات العامة (60%),1446 AH; النسبة المكافئة للتخصصات الأدبية (طلاب)
+UT,weight_science_and_literary_women_school,40%,UT_undergraduate_admission_1446.txt,44,الثانوية العامة (40%),1446 AH; النسبة الموزونة للتخصصات العلمية والأدبية (طالبات)
+UT,weight_science_and_literary_women_qudurat,60%,UT_undergraduate_admission_1446.txt,45,اختبار القدرات العامة (60%),1446 AH; النسبة الموزونة للتخصصات العلمية والأدبية (طالبات)
+UT,minimum_weighted_score_health,85%,UT_undergraduate_admission_1446.txt,8,الحد الأدنى للنسبة الموزونة للتقديم على المسار الصحي 85%.,1446 AH
+UT,minimum_weighted_score_engineering,80%,UT_undergraduate_admission_1446.txt,9,الحد الأدنى للنسبة الموزونة للتقديم على التخصصات الهندسية 80%.,1446 AH
+UT,minimum_weighted_score_bachelor,65%,UT_undergraduate_admission_1446.txt,10,الحد الأدنى للنسبة الموزونة أو المكافئة للتقديم على القبول لدرجة البكالوريوس 65%.,1446 AH
+UT,minimum_weighted_score_diploma,60%,UT_undergraduate_admission_1446.txt,11,الحد الأدنى للنسبة الموزونة أو المكافئة للتقديم على القبول لدرجة الدبلوم 60%.,1446 AH
