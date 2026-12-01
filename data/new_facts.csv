@@ -147,3 +147,21 @@ IMAMU,weight_applied_diploma_tahsili,40%,IMAMU_admission_guide_1448.pdf,13,"ا�
 40%
  اﻟﻘﺪرات  اﺧﺘﺒﺎر
  اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+PNU,weight_health_and_nursing_school,30%,PNU_admission_1448.txt,20,السنة التأسيسية للكليات الصحية، وكلية التمريض	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_health_and_nursing_qudurat,30%,PNU_admission_1448.txt,20,السنة التأسيسية للكليات الصحية، وكلية التمريض	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_health_and_nursing_tahsili,40%,PNU_admission_1448.txt,20,السنة التأسيسية للكليات الصحية، وكلية التمريض	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_science_school,30%,PNU_admission_1448.txt,21,الكليات العلمية: الهندسة، العلوم، علوم الحاسب والمعلومات، إدارة الأعمال، علوم الرياضة والنشاط البدني	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_science_qudurat,30%,PNU_admission_1448.txt,21,الكليات العلمية: الهندسة، العلوم، علوم الحاسب والمعلومات، إدارة الأعمال، علوم الرياضة والنشاط البدني	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_science_tahsili,40%,PNU_admission_1448.txt,21,الكليات العلمية: الهندسة، العلوم، علوم الحاسب والمعلومات، إدارة الأعمال، علوم الرياضة والنشاط البدني	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_humanities_school,30%,PNU_admission_1448.txt,22,الكليات الإنسانية (باستثناء كلية اللغات): العلوم الإنسانية والاجتماعية، التربية والتنمية البشرية، التصاميم والفنون، القانون	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_humanities_qudurat,30%,PNU_admission_1448.txt,22,الكليات الإنسانية (باستثناء كلية اللغات): العلوم الإنسانية والاجتماعية، التربية والتنمية البشرية، التصاميم والفنون، القانون	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_humanities_tahsili,40%,PNU_admission_1448.txt,22,الكليات الإنسانية (باستثناء كلية اللغات): العلوم الإنسانية والاجتماعية، التربية والتنمية البشرية، التصاميم والفنون، القانون	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_applied_college_school,30%,PNU_admission_1448.txt,23,الكلية التطبيقية	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_applied_college_qudurat,30%,PNU_admission_1448.txt,23,الكلية التطبيقية	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_applied_college_tahsili,40%,PNU_admission_1448.txt,23,الكلية التطبيقية	الثانوية (30%) + القدرات (30%) + التحصيلي (40%),
+PNU,weight_languages_school,50%,PNU_admission_1448.txt,24,كلية اللغات	الثانوية (50%) + القدرات (15%) + التحصيلي (15%) + (20%) لدرجة STEP,
+PNU,weight_languages_qudurat,15%,PNU_admission_1448.txt,24,كلية اللغات	الثانوية (50%) + القدرات (15%) + التحصيلي (15%) + (20%) لدرجة STEP,
+PNU,weight_languages_tahsili,15%,PNU_admission_1448.txt,24,كلية اللغات	الثانوية (50%) + القدرات (15%) + التحصيلي (15%) + (20%) لدرجة STEP,
+PNU,weight_languages_step,20%,PNU_admission_1448.txt,24,كلية اللغات	الثانوية (50%) + القدرات (15%) + التحصيلي (15%) + (20%) لدرجة STEP,
+PNU,weights_pdf_extraction,UNREADABLE,PNU_admission_guide_1448.pdf,7,الكليةأوزان النسبة الموزونة,Digits missing in pypdf. Readable values are on the university admissions page.
+PNU,minimum_weighted_score_distinguished_track,UNREADABLE,PNU_admission_guide_1448.pdf,13,. أن تكون حاصلة على نسبة مركبة لا تقل عن 		 ٪.,Digits missing in pypdf.
