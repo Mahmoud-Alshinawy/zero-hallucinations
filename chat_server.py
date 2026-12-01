@@ -11,9 +11,10 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-DIST = ROOT / "frontend" / "dist"
-UNIVERSITIES = ROOT / "data" / "universities.csv"
+import config
+
+DIST = config.ROOT / "frontend" / "dist"
+UNIVERSITIES = config.UNIVERSITIES_FILE
 PORT = int(os.environ.get("PORT", "8000"))
 SERVER_ERROR = "The chat service couldn’t answer your question."
 _lock = threading.Lock()  # The search index and LLM calls are shared across requests.
@@ -118,9 +119,14 @@ class ChatHandler(BaseHTTPRequestHandler):
         path = self.path.partition("?")[0]
         if path == "/api/universities":
             try:
+                prefixes = {
+                    entry.name.partition("_")[0]
+                    for entry in config.CORPUS_DIR.glob("*_*")
+                    if entry.is_file()
+                }
                 with UNIVERSITIES.open(encoding="utf-8-sig", newline="") as file:
                     rows = [{key: row[key] for key in ("prefix", "name_en", "name_ar")}
-                            for row in csv.DictReader(file)]
+                            for row in csv.DictReader(file) if row["prefix"] in prefixes]
             except (OSError, UnicodeError, csv.Error, KeyError):
                 logging.exception("Could not load the university list")
                 return self._send_json(500, {"error": "The university list is unavailable."})
@@ -134,7 +140,6 @@ class ChatHandler(BaseHTTPRequestHandler):
         if self.server.fake:
             return self._send_json(200, {"ok": True, "chunks": len(FAKE_CHUNKS), "corpus": "fake", "provider": "fake"})
         try:
-            import config
             import rag
 
             with _lock:
@@ -209,5 +214,5 @@ if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", PORT), ChatHandler) as server:
         server.fake = args.fake
         mode = " (fake mode)" if args.fake else ""
-        print(f"Zero Hallucinations chat ready{mode}: http://localhost:{PORT}  (Ctrl+C to stop)", flush=True)
+        print(f"Zero Hallucinations chat ready{mode}: http://localhost:{server.server_port}  (Ctrl+C to stop)", flush=True)
         server.serve_forever()
