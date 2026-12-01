@@ -181,3 +181,8 @@ QU,weight_weighted_qudurat,30%,QU_undergraduate_admission_1448.txt,28,النسب
 QU,weight_weighted_tahsili,40%,QU_undergraduate_admission_1448.txt,28,النسبة الموزونة30% ثانوية عامة + 30% اختبار القدرات العامة + 40% اختبار التحصيلي,
 QU,weight_equivalent_school,50%,QU_undergraduate_admission_1448.txt,29,النسبة المكافئة50% ثانوية عامة + 50% اختبار القدرات,
 QU,weight_equivalent_qudurat,50%,QU_undergraduate_admission_1448.txt,29,النسبة المكافئة50% ثانوية عامة + 50% اختبار القدرات,
+JU,weight_scientific_engineering_health_and_business_school,30%,JU_admission_guide_1448.txt,32,الثانوية العامة 30%	اختبار القدرات 30%	اختبار التحصيلي 40%,
+JU,weight_scientific_engineering_health_and_business_qudurat,30%,JU_admission_guide_1448.txt,32,الثانوية العامة 30%	اختبار القدرات 30%	اختبار التحصيلي 40%,
+JU,weight_scientific_engineering_health_and_business_tahsili,40%,JU_admission_guide_1448.txt,32,الثانوية العامة 30%	اختبار القدرات 30%	اختبار التحصيلي 40%,
+JU,weight_theoretical_and_humanities_school,50%,JU_admission_guide_1448.txt,34,الثانوية العامة 50%	اختبار القدرات 50%,
+JU,weight_theoretical_and_humanities_qudurat,50%,JU_admission_guide_1448.txt,34,الثانوية العامة 50%	اختبار القدرات 50%,
