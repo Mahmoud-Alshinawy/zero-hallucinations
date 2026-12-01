@@ -53,6 +53,14 @@ def main():
         check(f"2b {rules}: every evidence quote inside one chunk", not missing,
               f"{len(rows) - len(missing)} of {len(rows)}" + "".join(f"\n        MISSING {m}" for m in missing))
 
+    # The demo exposed fragmented weights even though a different copy survived for the score tool.
+    formula = "Admission Criteria 30% high school 30% Qudurat 40% Tahsili"
+    question = "What is the weighted score formula at King Saud University?"
+    for university in (None, "KSU"):
+        hits = rag.search_docs(question, index=index, university=university)
+        matching = [hit["id"] for hit in hits if hit["university"] == "KSU" and formula in hit["text"]]
+        check(f"2c KSU formula in top 4 ({university or 'all universities'})", bool(matching), matching)
+
     # 3. the filter: one university + GENERAL, never another university
     query = "admission requirements"
     found = {hit["university"] for hit in rag.search_docs(query, k=every, index=index, university="KSU")}

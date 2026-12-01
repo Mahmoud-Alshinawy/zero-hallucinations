@@ -14,13 +14,15 @@ splits after T/V/W/Y ("Y our" -> "Your", "To p" -> "Top").
 Arabic PDF lines (bidi: pypdf can give runs in visual order): item numbers ".4" -> "4.", "%10" -> "10%",
 and BIDI_REWRITES, a hand-checked table of scrambled lines. Mixed Arabic + Latin/digit lines are counted in
 the report so a new PDF gets checked by hand (--show-mixed lists them).
-Only pages that contain "/gid" or are empty are dropped; the rest are reported, never silently changed.
+Empty or "/gid" pages are dropped, as are reviewed pages and lines with unreadable tables or digits.
+Arabic presentation forms are normalized before cleaning.
 """
 import argparse
 import csv
 import logging
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -30,6 +32,7 @@ import universities  # noqa: E402
 RAW_DIR = config.ROOT / "data" / "saudi_admissions_raw"
 
 ARABIC = "؀-ۿ"
+PRESENTATION_FORMS = re.compile(r"[\uFB50-\uFDFF\uFE70-\uFEFC]")
 HARAKAT = re.compile(r"[ـً-ْ]")           # tatweel + diacritics (fathatan .. sukun)
 ARABIC_THEN_OTHER = re.compile(rf"([{ARABIC}])([A-Za-z0-9])")
 OTHER_THEN_ARABIC = re.compile(rf"([A-Za-z0-9])([{ARABIC}])")
@@ -62,6 +65,9 @@ BIDI_REWRITES = [
     ("KAU_admission_guide_1448.pdf",
      "ألف كتاب بمختلف 800 للباحثين والطلبة، حيث تحوي على أكثر من",
      "للباحثين والطلبة، حيث تحوي على أكثر من 800 ألف كتاب بمختلف"),
+    ("PNU_admission_guide_1448.pdf",
+     ") بعد إتمام 5 من 4.5( يكون القبول مشروطاا بحصول الطالبة على معدل تراكمي لا يقل عن",
+     "يكون القبول مشروطا بحصول الطالبة على معدل تراكمي لا يقل عن (4.5 من 5) بعد إتمام"),
 ]
 
 
@@ -70,6 +76,37 @@ NOT_INDEXED = {
     "TAIBAH_admission_guide_1448.pdf": "pypdf garbles its weight/minimum digits (sources.csv notes); "
                                        "TAIBAH_admission_criteria_1448.txt carries the same rules readably",
     "SU_admission_1448.txt": "not requested yet: English twin of SU_admission_ar_1448.txt (reviewer decision)",
+    "KKU_admission_guide_1448.pdf": "image-only program guide (42 pages); use KKU_admission_weights_1448.txt",
+    "UHB_admission_guide_1445.pdf": "image-only guide (23 pages); use UHB_admission_criteria_1445.txt",
+}
+
+# PDF page numbers (one-based). These pages have no reliable table or readable passage to index.
+SKIP_PAGES = {
+    "IMAMU_admission_guide_1448.pdf": {*range(8, 14), *range(15, 25)},
+    "IU_admission_guide_1448.pdf": {1, 3},  # cover with only a year, and a flattened weights table
+    "NBU_admission_guide_1448.pdf": {5, 6},  # fused Arabic prose and weights; HTML has the readable weights
+    "NU_admission_guide_1447.pdf": {2, 8},  # garbled section title, and a chart with missing digits
+    "PNU_admission_guide_1448.pdf": {4, 7, 13, 29, 30, 31},  # damaged TOC, weights, minimums and forms
+    "PSAU_admission_guide_1447.pdf": {9, 11},  # fused Arabic prose and unreadable percentages
+}
+
+# One-based lines in the normalized extraction of these tracked PDF files, before layout cleanup.
+# Drop whole rules when part of an eligibility threshold or formula is missing or out of order.
+SKIP_LINES = {
+    "NBU_admission_guide_1448.pdf": {4: set(range(8, 14))},  # date columns are joined without separators
+    "PNU_admission_guide_1448.pdf": {
+        1: {3},  # split year on the cover
+        5: {*range(7, 10), *range(17, 20)},  # garbled year and BMI; readable in the admissions HTML
+        16: {19, 20},
+        18: {25, 26},
+        19: {8},  # GPA value missing
+        20: {19, 20},
+        21: {18, 19},
+        32: set(range(4, 14)),  # incomplete GPA and admission score in the FAQ
+        33: {*range(7, 14), *range(22, 26)},
+        37: {10},  # two phone numbers fused into one digit sequence
+    },
+    "UB_admission_policies_1439.pdf": {1: {8, 9}},  # reordered weighted and qualifying formulas
 }
 
 
@@ -93,8 +130,32 @@ def extract_pages(path):
     return ["\n".join(lines)], old_url
 
 
+def qu_program_availability(text):
+    """Label the four availability cells in each Qassim University HTML table row."""
+    terms = ("الفصل الأول", "الفصل الثاني")
+    headers = {
+        "اضغط على اسم الكلية لعرض تخصصاتها ✓ متاح — غير متاح",
+        "المقر\tالتخصص\tطلاب\tطالبات",
+        "الفصل الأول\tالفصل الثاني\tالفصل الأول\tالفصل الثاني",
+    }
+    lines = []
+    for line in text.splitlines():
+        if line in headers:
+            continue
+        cells = line.split("\t")
+        if len(cells) != 6 or set(cells[2:]) - {"✓", "—"}:
+            lines.append(line)
+            continue
+        campus, program, *marks = cells
+        men = "، ".join(term for term, mark in zip(terms, marks[:2]) if mark == "✓")
+        women = "، ".join(term for term, mark in zip(terms, marks[2:]) if mark == "✓")
+        lines.append(f"{program}، المقر: {campus}. الطلاب: {men or 'غير متاح'}. الطالبات: {women or 'غير متاح'}.")
+    return "\n".join(lines)
+
+
 def clean(text):
-    """Remove tatweel/diacritics, U+FFFD -> ', space Arabic from Latin/digits, collapse spaces."""
+    """Normalize Arabic glyphs and spacing, remove tatweel/diacritics, and replace U+FFFD."""
+    text = PRESENTATION_FORMS.sub(lambda match: unicodedata.normalize("NFKC", match[0]), text)
     text = HARAKAT.sub("", text).replace("�", "'")
     text = ARABIC_THEN_OTHER.sub(r"\1 \2", text)
     text = OTHER_THEN_ARABIC.sub(r"\1 \2", text)
@@ -182,6 +243,26 @@ def apply_label_fixes(name, body):
     return body, notes
 
 
+KSU_FORMULA = "Admission Criteria 30% high school 30% Qudurat 40% Tahsili"
+
+
+def keep_ksu_formulas_together(body):
+    """Rejoin the verified cells. Give the first direct-admission formula its own passage."""
+    cells = re.compile(r"^" + "\\n".join(KSU_FORMULA.split()) + r"$", re.MULTILINE)
+    body, count = cells.subn(KSU_FORMULA, body)
+    if not count:
+        return body, ["WARNING KSU weighted score formula cells not found"]
+    label = "King Saud University weighted score formula (Direct Admission): "
+    # Spell out the test names as the guide does in the Academic Excellence section.
+    expanded = ("30% high school GPA + 30% General Aptitude Test (Qudurat) + "
+                "40% Achievement Test (Tahsili).")
+    passage = f"\n\n{label}{KSU_FORMULA}.\nWith the full test names, this is {expanded}\n\n"
+    body = body.replace(KSU_FORMULA, passage, 1)
+    gpa_rule = "- Students must achieve a minimum cumulative GPA of 4.00 out of 5.00"
+    body = body.replace(gpa_rule, "Academic Excellence GPA: " + gpa_rule, 1)
+    return body, [f"joined {count} KSU weighted score formulas"]
+
+
 def drop_page(text):
     """Only junk extraction ("/gid" glyph codes) and empty pages are dropped."""
     return "/gid" in text or not text.strip()
@@ -211,7 +292,22 @@ def prepare(path, url, out_dir, force, known, show_mixed=False):
     if old_url and old_url != url:
         notes.append(f"WARNING old Source line {old_url} differs from sources.csv (sources.csv wins)")
     kept, dropped = [], []
-    cleaned = {number: clean(page) for number, page in enumerate(pages, start=1) if not drop_page(page)}
+    skipped_pages = SKIP_PAGES.get(path.name, ())
+    skipped_lines = SKIP_LINES.get(path.name, {})
+    cleaned = {}
+    for number, page in enumerate(pages, start=1):
+        if number in skipped_pages or drop_page(page):
+            continue
+        if path.name == "QU_undergraduate_admission_1448.txt":
+            page = qu_program_availability(page)
+        page = clean(page)
+        if number in skipped_lines:
+            excluded = skipped_lines[number]
+            page = "\n".join(line for i, line in enumerate(page.splitlines(), start=1) if i not in excluded)
+            notes.append(f"page {number}: omitted unreadable lines {sorted(excluded)}")
+        if path.name == "PNU_admission_guide_1448.pdf":
+            page = page.replace("٧٤٤١ه", "1447 هـ").replace("٨٤٤١ه", "1448 هـ")
+        cleaned[number] = page
     repeated = repeated_lines(list(cleaned.values()))
     for line in sorted(repeated):
         notes.append(f"dropped repeated line {line!r}")
@@ -220,12 +316,20 @@ def prepare(path, url, out_dir, force, known, show_mixed=False):
             dropped.append(number)
             continue
         page = drop_layout_junk(cleaned[number], repeated)
+        if not page.strip():
+            dropped.append(number)
+            continue
         if letter_share(page) < LOW_LETTERS:
             notes.append(f"WARNING page {number} has few letters ({letter_share(page):.0%})")
         kept.append(page)
+    if not kept:
+        return f"{path.name}: NOT INDEXED (no readable pages)"
     body = "\n\n".join(kept)
     body, fix_notes = apply_label_fixes(path.name, body)
     notes += fix_notes
+    if path.name == "KSU_admission_criteria.pdf":
+        body, formula_notes = keep_ksu_formulas_together(body)
+        notes += formula_notes
     if path.suffix.lower() == ".pdf":
         body, bidi_notes, mixed = fix_bidi(path.name, body)
         notes += bidi_notes

@@ -39,6 +39,23 @@ FILE_HEADERS = {
     # a bare table of dates: without this, nothing in its chunk says it is the application schedule
     "GENERAL_unified_dates_2026_1447.txt":
         "Unified admission platform (Qubool) application schedule, cycle 2026/1447 مواعيد القبول الموحد:",
+    # Keep the older-cycle label on every passage from these sources.
+    "KFU_admission_conditions_1442.txt":
+        "King Faisal University (KFU) جامعة الملك فيصل admission (older cycle 1442 AH):",
+    "NU_admission_guide_1447.txt":
+        "Najran University (NU) جامعة نجران admission (older cycle 1447 AH):",
+    "PSAU_admission_criteria_1447.txt":
+        "Prince Sattam bin Abdulaziz University (PSAU) جامعة الأمير سطام بن عبدالعزيز admission (older cycle 1447 AH):",
+    "PSAU_admission_guide_1447.txt":
+        "Prince Sattam bin Abdulaziz University (PSAU) جامعة الأمير سطام بن عبدالعزيز admission (older cycle 1447 AH):",
+    "UB_admission_policies_1439.txt":
+        "University of Bisha (UB) جامعة بيشة admission (older cycle 1439 AH):",
+    "UHB_admission_criteria_1445.txt":
+        "University of Hafr Al Batin (UHB) جامعة حفر الباطن admission (older cycle 1445 AH):",
+    "UOH_admission_faq_1446.txt":
+        "University of Ha'il (UOH) جامعة حائل admission (older cycle 1446 AH):",
+    "UT_undergraduate_admission_1446.txt":
+        "University of Tabuk (UT) جامعة تبوك admission (older cycle 1446 AH):",
 }
 
 

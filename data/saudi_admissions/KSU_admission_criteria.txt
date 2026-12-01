@@ -113,15 +113,12 @@ Admission is granted directly to the
 program with the completion of the
 Common First Year courses for the
 College.
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
+
+
+King Saud University weighted score formula (Direct Admission): Admission Criteria 30% high school 30% Qudurat 40% Tahsili.
+With the full test names, this is 30% high school GPA + 30% General Aptitude Test (Qudurat) + 40% Achievement Test (Tahsili).
+
+
 
 Academic Excellence
 Academic
@@ -132,7 +129,7 @@ Academic Council (30% high school GPA + 30% General Aptitude Test (Qudurat) + 40
 (Tahsili)).
 - Students must achieve a minimum cumulative GPA of 4.50 out of 5.00 in the first-year courses, as specified
 in the approved study plan, to continue in the Medicine and Surgery program.
-- Students must achieve a minimum cumulative GPA of 4.00 out of 5.00 in the first-year courses, as specified
+Academic Excellence GPA: - Students must achieve a minimum cumulative GPA of 4.00 out of 5.00 in the first-year courses, as specified
 in the approved study plan, to continue in other excellence programs.
 - Students who do not meet the above requirements will be transferred to another program based on their
 performance indicators
@@ -197,15 +194,7 @@ Optometry Doctor
 Prosthetics and Orthotics
 
 Applied Medical Sciences
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
+Admission Criteria 30% high school 30% Qudurat 40% Tahsili
 
 Personal interview
 Personal interview
@@ -256,15 +245,7 @@ Highschool tracks (general, computer science &
 engineering, health and life) or equivalent
 Bachelor Degree
 Programs
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
+Admission Criteria 30% high school 30% Qudurat 40% Tahsili
 Admission Test
 
 College of Business Administrtion
@@ -291,15 +272,7 @@ engineering, health and life, business adminis-
 tration) or equivalent
 Bachelor Degree
 Programs
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
+Admission Criteria 30% high school 30% Qudurat 40% Tahsili
 
 Humanities Colleges
 Students are admitted directly into the program, while
@@ -347,15 +320,7 @@ administration, shariah) or equivalent
 Bachelor Degree
 Programs
 -Sport Sciences and Physical Activity
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
+Admission Criteria 30% high school 30% Qudurat 40% Tahsili
 
 Bachelor Degree
 Programs
@@ -372,33 +337,9 @@ Applied Business Administration
 (Muzahmia)
 Applied Finance
 Applied Marketing
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
-Admission
-Criteria
-30%
-high
-school
-30%
-Qudurat
-40%
-Tahsili
+Admission Criteria 30% high school 30% Qudurat 40% Tahsili
+Admission Criteria 30% high school 30% Qudurat 40% Tahsili
+Admission Criteria 30% high school 30% Qudurat 40% Tahsili
 Highschool tracks (general, computer
 (science & engineering, health and life
 or equivalent

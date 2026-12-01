@@ -13,6 +13,7 @@ best first. answer.py and tools.py use it.
 import glob
 import os
 import re
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -180,7 +181,10 @@ def make_chunks(documents):
         if body_size <= config.CHUNK_OVERLAP:
             raise ValueError(f"CHUNK_SIZE {config.CHUNK_SIZE} leaves only {body_size} words after the "
                              f"{doc['university']} header; it must leave more than CHUNK_OVERLAP")
-        for number, body in enumerate(chunk_text(doc["text"], body_size, config.CHUNK_OVERLAP)):
+        # Two blank lines mark a curated passage boundary with no overlap across it.
+        bodies = (body for passage in doc["text"].split("\n\n\n")
+                  for body in chunk_text(passage, body_size, config.CHUNK_OVERLAP))
+        for number, body in enumerate(bodies):
             chunks.append({
                 "id": f"{doc['source']}#{number}",
                 "source": doc["source"],
@@ -293,13 +297,13 @@ def build_index(chunks):
           f"CHUNK_OVERLAP={config.CHUNK_OVERLAP})")
     over = check_chunk_tokens(chunks)
     return {"collection": collection, "chunks": chunks, "vectors": vectors, "bm25": bm25_index(chunks),
-            "settings": _settings(), "over_limit": over}
+            "settings": _settings(), "over_limit": over, "query_names": _query_names()}
 
 
 # ---------------------------------------------------------------- keyword search (BM25)
 # The embedding model is weak on exact tokens: numbers ("1350", "65"), test names ("STEP"), one-word
 # queries. BM25 counts matching words, so a hybrid score fixes those without a new library.
-# hybrid = (1 - BM25_WEIGHT) * vector + BM25_WEIGHT * bm25. 0 = vector only (Chroma path, unchanged).
+# hybrid = (1 - BM25_WEIGHT) * vector + BM25_WEIGHT * bm25. 0 leaves the keyword term off.
 # Off for now: on eval/retrieval_questions.csv at 50/10, 0.3 lost hit@4 0.86 -> 0.76 (results/hybrid.csv),
 # but it is what ranks one-word queries like "STEP" first (check_search 5b).
 BM25_WEIGHT = 0.0
@@ -413,6 +417,47 @@ def strip_university_names(query, prefix):
     return stripped if re.search(r"\w", stripped) else query
 
 
+# Explicit source names carry scope even when the caller does not select a university. All sources
+# remain eligible. Archived guidance has a smaller priority for questions without a named scope or year.
+NAMED_SCOPE_BONUS = 0.18
+OLDER_CYCLE_PENALTY = 0.12
+QUBOOL_QUERY = re.compile(
+    r"\b(?:qubool|unified admission platform)\b|القبول الموحد|منصة قبول", re.IGNORECASE
+)
+HISTORICAL_QUERY = re.compile(
+    r"\b(?:14\d{2}|20\d{2}|older|historical|previous|last year)\b|العام السابق|العام الماضي",
+    re.IGNORECASE,
+)
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+
+def _query_names():
+    """Include unambiguous three-word Arabic abbreviations used in questions."""
+    table = universities.load()
+    shortened = {prefix: " ".join(row["name_ar"].split()[:3]) for prefix, row in table.items()}
+    counts = Counter(shortened.values())
+    for prefix, short in shortened.items():
+        row = table[prefix]
+        if short != row["name_ar"] and len(short.split()) == 3 and counts[short] == 1:
+            row["aliases"].append(short)
+    return table
+
+
+def _scope_adjustments(query, chunks, names):
+    """Soft source preference for unfiltered search."""
+    named = set(universities.mentioned(query, names))
+    if not named and QUBOOL_QUERY.search(query):
+        named.add(universities.GENERAL)
+    dates_requested = bool(HISTORICAL_QUERY.search(query.translate(ARABIC_DIGITS)))
+    adjustments = np.zeros(len(chunks), dtype="float32")
+    for i, chunk in enumerate(chunks):
+        if chunk["university"] in named:
+            adjustments[i] = NAMED_SCOPE_BONUS
+        elif not dates_requested and "admission (older cycle " in universities.FILE_HEADERS.get(chunk["source"], ""):
+            adjustments[i] = -OLDER_CYCLE_PENALTY
+    return adjustments
+
+
 def search_docs(query, k=None, index=None, university=None, include_general=True):
     """Find the k chunks closest in meaning to the query, best first.
 
@@ -420,9 +465,9 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
     university: a prefix from universities.csv; only that university's chunks count, plus the GENERAL ones
     unless include_general=False. university="GENERAL" searches only the GENERAL documents.
     Returns: [{"id", "text", "source", "chunk", "university", "url", "score", "hybrid"}, ...], best first.
-    "score" is a Python float, the cosine similarity (higher = closer in meaning): config.MIN_SCORE is
-    tuned on it. "hybrid" is what the order follows: (1 - BM25_WEIGHT) * score + BM25_WEIGHT * keyword
-    score (bm25_scores, 0..1). With BM25_WEIGHT = 0 it equals score.
+    "score" is cosine similarity, used with config.MIN_SCORE. "hybrid" adds any BM25 contribution.
+    Unfiltered ranking also prefers the scope named in the question and downranks older-cycle sources
+    when the question names neither that university nor a year.
     Fewer than k results can come back when the filter leaves fewer chunks.
     With a university filter, that university's names are removed from the query first
     (strip_university_names): the filter already does their job.
@@ -436,8 +481,8 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
     if index["settings"] != _settings():
         print("Warning: config settings changed since index was built (CHUNK_SIZE, CHUNK_OVERLAP, etc.)")
 
-    if BM25_WEIGHT:
-        return _hybrid_search(query, k, index, where)
+    if BM25_WEIGHT or where is None:
+        return _ranked_search(query, k, index, where)
 
     collection = index["collection"]
     query_args = {"query_embeddings": embed([query]).tolist(), "n_results": min(k, collection.count())}
@@ -463,17 +508,22 @@ def search_docs(query, k=None, index=None, university=None, include_general=True
     return results
 
 
-def _hybrid_search(query, k, index, where):
-    """search_docs() with keyword scores mixed in: exact cosine over every allowed chunk (numpy) plus BM25."""
+def _ranked_search(query, k, index, where):
+    """Rank every eligible vector, with optional keyword and source scope preferences."""
     chunks = index["chunks"]
     allowed = np.array([NumpyCollection._matches(chunk, where) for chunk in chunks])
     if not allowed.any():
         return []
     vector = index["vectors"] @ embed([query])[0]
-    keyword = bm25_scores(query, index["bm25"])
-    hybrid = (1 - BM25_WEIGHT) * vector + BM25_WEIGHT * keyword
-    hybrid[~allowed] = -np.inf
-    order = np.argsort(-hybrid)[:min(k, int(allowed.sum()))]
+    hybrid = vector
+    if BM25_WEIGHT:
+        keyword = bm25_scores(query, index["bm25"])
+        hybrid = (1 - BM25_WEIGHT) * vector + BM25_WEIGHT * keyword
+    ranking = hybrid.copy()
+    if where is None:
+        ranking += _scope_adjustments(query, chunks, index["query_names"])
+    ranking[~allowed] = -np.inf
+    order = np.argsort(-ranking)[:min(k, int(allowed.sum()))]
     return [{"id": chunks[i]["id"], "text": chunks[i]["text"], "source": chunks[i]["source"],
              "chunk": chunks[i]["chunk"], "university": chunks[i]["university"], "url": chunks[i]["url"],
              "score": float(vector[i]), "hybrid": float(hybrid[i])} for i in order]
