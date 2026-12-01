@@ -74,22 +74,29 @@ def is_hit(hit, q, strict=False):
 
 
 def score(index, questions, use_filter=True, prefix=""):
-    """hit@1, hit@4 and the strict versions, as a dict; plus the questions missed at hit@4."""
-    hit1 = hit4 = strict1 = strict4 = 0
+    """hit@1, hit@4 and the strict versions over all rows, plus hit@1/hit@4 over the logged agent queries
+    only (kind = agent_query), as a dict; plus the rows missed at hit@4."""
+    hit1 = hit4 = strict1 = strict4 = agent1 = agent4 = 0
     misses = []
     for q in questions:
         university = (q["university"] or None) if use_filter else None
         hits = rag.search_docs(q["question"], k=K, index=index, university=university)
-        hit1 += bool(hits) and is_hit(hits[0], q)
+        first = bool(hits) and is_hit(hits[0], q)
+        found = any(is_hit(h, q) for h in hits)
+        hit1 += first
+        hit4 += found
         strict1 += bool(hits) and is_hit(hits[0], q, strict=True)
         strict4 += any(is_hit(h, q, strict=True) for h in hits)
-        found = any(is_hit(h, q) for h in hits)
-        hit4 += found
+        if q.get("kind") == "agent_query":
+            agent1 += first
+            agent4 += found
         if not found:
             misses.append(q["question"])
     n = len(questions)
+    agents = sum(q.get("kind") == "agent_query" for q in questions) or 1
     return {f"{prefix}hit@1": f"{hit1 / n:.2f}", f"{prefix}hit@4": f"{hit4 / n:.2f}",
-            f"{prefix}strict_hit@1": f"{strict1 / n:.2f}", f"{prefix}strict_hit@4": f"{strict4 / n:.2f}"}, misses
+            f"{prefix}strict_hit@1": f"{strict1 / n:.2f}", f"{prefix}strict_hit@4": f"{strict4 / n:.2f}",
+            f"{prefix}agent_hit@1": f"{agent1 / agents:.2f}", f"{prefix}agent_hit@4": f"{agent4 / agents:.2f}"}, misses
 
 
 def build(chunk_size, overlap, header_style, documents):
