@@ -5,11 +5,8 @@ answer.py - RAG answers you can trust.
                                                                        or "I don't know"
 
 answer() returns {"answer": str, "citations": [{"n", "source", "chunk"}, ...], "passages": [...]}.
-mini_test(), hit_at_k() and diagnose() check it against config.EVAL_FILE.
 """
-import json
 import re
-from pathlib import Path
 
 import config
 from llm import chat
@@ -106,7 +103,7 @@ def answer(question, k=None, university=None):
     makes the LLM say I_DONT_KNOW when the passages lack the answer.
 
     k: how many chunks to search for (None = config.TOP_K). university: limit the search (see rag.search_docs).
-    Returns: a dict with exactly these keys (mini_test, diagnose and the chat use them):
+    Returns: a dict with exactly these keys (answer_question, used by harness.ask_rag, reads them):
         {"answer": str, "citations": [ {"n", "source", "chunk"}, ... ], "passages": [the passages used]}
     """
     passages = search_docs(question, k, university=university)
@@ -115,60 +112,6 @@ def answer(question, k=None, university=None):
         return {"answer": I_DONT_KNOW, "citations": [], "passages": []}
     reply = llm(build_prompt(question, passages))
     return {"answer": reply, "citations": extract_citations(reply, passages), "passages": passages}
-
-
-# ---------------------------------------------------------------- mini-test: does our assistant pass?
-def load_tests():
-    """The document questions of the evaluation set: [(question, expected file or None), ...].
-    None means the right answer is "I don't know"."""
-    with open(config.EVAL_FILE, encoding="utf-8") as f:
-        questions = json.load(f)
-    return [(q["question"], q["source"]) for q in questions
-            if not (q["source"] or "").startswith("tool:")]  # tool questions are for the agent
-
-
-def same_document(source, expected):
-    """'KSU_admission.md' matches 'KSU_admission': the .pdf, .md and .txt copies count as one document.
-    expected may name several files, "a|b", when more than one document holds the answer."""
-    return any(Path(source).stem == Path(option).stem for option in expected.split("|"))
-
-
-def passed(result, expected):
-    """Pass = the expected file is among the citations, or the assistant says "I don't know"."""
-    if expected is None:
-        return "i don't know" in result["answer"].lower()
-    return any(same_document(citation["source"], expected) for citation in result["citations"])
-
-
-def mini_test(tests=None):
-    """Run every test question through answer() and print pass / FAIL."""
-    tests = tests or load_tests()
-    score = 0
-    for question, expected in tests:
-        ok = passed(answer(question), expected)
-        score += ok
-        print(f"{'pass' if ok else 'FAIL':5} {question}  ->  {expected or 'I dont know'}")
-    print(f"{score} of {len(tests)} passed")
-    return score
-
-
-def hit_at_k(question, expected, k=3):
-    """Did search even find the right document in its top k?"""
-    hits = search_docs(question, k)
-    return any(same_document(p["source"], expected) for p in hits)
-
-
-def diagnose(tests=None, k=None):
-    """For every test: pass, or is the failure a retrieval problem or a generation problem?"""
-    k = k or config.TOP_K
-    for question, expected in tests or load_tests():
-        if passed(answer(question, k), expected):
-            verdict = "pass"
-        elif expected and not hit_at_k(question, expected, k):
-            verdict = "retrieval"   # search never found the file: fix chunking, the model or k
-        else:
-            verdict = "generation"  # the LLM had the right passage and still failed: fix the prompt
-        print(f"{verdict:11} {question}")
 
 
 # ---------------------------------------------------------------- for the harness (tools.py, agent.py)

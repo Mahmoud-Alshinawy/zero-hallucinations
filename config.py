@@ -78,8 +78,3 @@ AGENT_TIMEOUT_SECONDS = 120  # most time the agent may spend on ONE question
 MAX_HISTORY_TURNS = 3        # earlier questions + answers the agent remembers in a conversation
 VERBOSE = True               # print every step the agent takes
 LOG_FILE = ROOT / "logs" / "agent_log.jsonl"   # one line per agent event
-
-# ------------------------------------------------------------
-# 4. Evaluation
-# ------------------------------------------------------------
-EVAL_FILE = ROOT / "eval" / "questions.json"
