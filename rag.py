@@ -141,6 +141,8 @@ def chunk_text(text, chunk_size=None, overlap=None):
     while i < len(units):
         _, head, is_head = units[i]
         prefix = [] if (head is None or is_head) else (head + ":").split()
+        if " ".join(carry).startswith(head or "\0"):
+            prefix = []  # the overlap already starts with the heading line
         if len(prefix) + len(carry) + len(units[i][0]) > size:
             prefix = []  # no room for the heading
         body, first = list(carry), i

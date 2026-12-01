@@ -95,6 +95,37 @@ def drop_layout_junk(page, repeated):
     return "\n".join(lines)
 
 
+# Hand-checked layout fixes: PDF extraction separated a section from its title. Each entry puts the title
+# back as its own line before the first line that starts with `line_start` (then rag.py's heading rule
+# picks it up). Every fix must match exactly once, or it is reported and skipped.
+#   (raw file, line_start, title line to insert)
+LABEL_FIXES = [
+    # The four KFUPM track titles are printed together above their texts; the Vacancies text never names
+    # its track, and the Tahsili-test box sits between them (hunter case a03).
+    ("KFUPM_admission_guide_2026.pdf", "This track is designated for filling the limited remaining vacancies",
+     "Vacancies Admission Track"),
+    ("KFUPM_admission_guide_2026.pdf", "• The KFUPM’s Tahsili Test is mandatory only for the Primary",
+     "KFUPM’s Tahsili Test"),
+]
+
+
+def apply_label_fixes(name, body):
+    """Insert the LABEL_FIXES titles for this raw file. Returns (body, notes)."""
+    notes = []
+    for file, line_start, title in LABEL_FIXES:
+        if file != name:
+            continue
+        lines = body.split("\n")
+        found = [i for i, line in enumerate(lines) if line.startswith(line_start)]
+        if len(found) != 1:
+            notes.append(f"WARNING label fix {title!r} matched {len(found)} lines, skipped")
+            continue
+        lines.insert(found[0], title)
+        body = "\n".join(lines)
+        notes.append(f"label fix: inserted {title!r}")
+    return body, notes
+
+
 def drop_page(text):
     """Only junk extraction ("/gid" glyph codes) and empty pages are dropped."""
     return "/gid" in text or not text.strip()
@@ -137,6 +168,8 @@ def prepare(path, url, out_dir, force, known):
             notes.append(f"WARNING page {number} has few letters ({letter_share(page):.0%})")
         kept.append(page)
     body = "\n\n".join(kept)
+    body, fix_notes = apply_label_fixes(path.name, body)
+    notes += fix_notes
 
     marks = sum(body.count(mark) for mark in CHECK_MARKS)
     if marks:
