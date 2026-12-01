@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-const HALLUCINATION_QUESTION = "What is the minimum admission score for Medicine at KAUST?";
 const ALL_UNIVERSITIES = { prefix: "", name_en: "All universities", name_ar: "كل الجامعات" };
+const HIDDEN_UNIVERSITIES = new Set(["KKU", "UHB"]);
 const RETRYABLE_STOPS = new Set(["timeout", "llm_error", "max_steps"]);
 const CHAT_ERROR = "The chat service couldn’t answer your question.";
 const STORAGE_KEY = "admission-chat";
@@ -23,9 +23,13 @@ export default function App() {
   const [pending, setPending] = useState(null);
   const activeRequest = useRef(false);
   const [input, setInput] = useState("");
-  const [university, setUniversity] = useState(conversation.university || "");
+  const [university, setUniversity] = useState(() => (
+    HIDDEN_UNIVERSITIES.has(conversation.university) ? "" : conversation.university || ""
+  ));
   const [universities, setUniversities] = useState([]);
   const [listFailed, setListFailed] = useState(false);
+  const [generatingTest, setGeneratingTest] = useState(false);
+  const [testError, setTestError] = useState("");
   const [listAttempt, setListAttempt] = useState(0);
   const [openSources, setOpenSources] = useState({});
   const chatRef = useRef(null);
@@ -48,8 +52,9 @@ export default function App() {
         return response.json();
       })
       .then((rows) => {
-        setUniversities(rows);
-        setUniversity((current) => rows.some((row) => row.prefix === current) ? current : "");
+        const available = rows.filter(({ prefix }) => !HIDDEN_UNIVERSITIES.has(prefix));
+        setUniversities(available);
+        setUniversity((current) => available.some((row) => row.prefix === current) ? current : "");
       })
       .catch(() => {
         if (!controller.signal.aborted) setListFailed(true);
@@ -62,20 +67,51 @@ export default function App() {
     if (chat && (pending || conversation.turns.length)) chat.scrollTop = chat.scrollHeight;
   }, [conversation, pending]);
 
-  async function ask(question, { selectedUniversity = university, retryId, hallucinationTest = false } = {}) {
+  async function startTest() {
+    if (activeRequest.current) return;
+    activeRequest.current = true;
+    setGeneratingTest(true);
+    setTestError("");
+    let question;
+    try {
+      const previousQuestions = conversation.turns.filter((turn) => turn.generatedTest).map((turn) => turn.question);
+      const response = await fetch("/api/hallucination-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ previous_questions: previousQuestions }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const data = await response.json();
+      if (!response.ok || typeof data.question !== "string" || !data.question.trim()) {
+        setTestError(data.error || "The chat service couldn’t generate a test question.");
+        return;
+      }
+      question = data.question;
+    } catch {
+      setTestError("The chat service couldn’t generate a test question.");
+      return;
+    } finally {
+      activeRequest.current = false;
+      setGeneratingTest(false);
+    }
+    await ask(question, { selectedUniversity: "", generatedTest: true });
+  }
+
+  async function ask(question, { selectedUniversity = university, retryId, generatedTest = false } = {}) {
     question = question.trim();
     if (!question || activeRequest.current) return;
     activeRequest.current = true;
+    setTestError("");
 
     const retryLatest = retryId && retryId === conversation.turns.at(-1)?.id;
     const turn = {
       id: retryLatest ? retryId : crypto.randomUUID(),
       question,
       university: selectedUniversity,
-      hallucinationTest,
+      generatedTest,
     };
     const previousTurns = retryLatest ? conversation.turns.slice(0, -1) : conversation.turns;
-    if (!retryId && !hallucinationTest) setInput("");
+    if (!retryId && !generatedTest) setInput("");
     setPending(turn);
     let reply;
     let history = conversation.history;
@@ -83,18 +119,24 @@ export default function App() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, university: selectedUniversity, history }),
+        body: JSON.stringify({
+          question,
+          university: selectedUniversity,
+          history: generatedTest ? [] : history,
+          hallucination_test: generatedTest,
+        }),
         signal: AbortSignal.timeout(200_000),
       });
       if (!response.ok) {
         reply = { error: CHAT_ERROR };
       } else {
-        const { answer, sources, stopped, is_unknown, history: nextHistory } = await response.json();
-        if (typeof answer !== "string" || !Array.isArray(sources) || !Array.isArray(nextHistory)) {
+        const { answer, sources, stopped, is_unknown, history: nextHistory, test } = await response.json();
+        if (typeof answer !== "string" || !Array.isArray(sources) || !Array.isArray(nextHistory)
+          || (generatedTest && (!test || !Array.isArray(test.reasons)))) {
           reply = { error: CHAT_ERROR };
         } else {
-          reply = { answer, sources, stopped, is_unknown };
-          if (!RETRYABLE_STOPS.has(stopped)) history = nextHistory;
+          reply = { answer, sources, stopped, is_unknown, test };
+          if (!RETRYABLE_STOPS.has(stopped)) history = generatedTest ? [...history, ...nextHistory] : nextHistory;
         }
       }
     } catch (error) {
@@ -127,6 +169,7 @@ export default function App() {
       ? [...conversation.turns.slice(0, -1), pending]
       : [...conversation.turns, pending];
   const isWelcome = turns.length === 0;
+  const busy = Boolean(pending) || generatingTest;
   const citedTurns = turns.filter((turn) => turn.reply?.sources?.length);
   const choices = [ALL_UNIVERSITIES, ...universities];
 
@@ -167,14 +210,14 @@ export default function App() {
                   {turn.reply ? (
                     <Reply
                       turn={turn}
-                      busy={Boolean(pending)}
+                      busy={busy}
                       expandedId={openSources[turn.id]}
                       onPreview={(sourceId) => toggleSource(turn.id, sourceId, openSources[turn.id])}
                       onReference={(sourceId, number) => showFootnote(turn.id, sourceId, number)}
                       onRetry={() => ask(turn.question, {
                         selectedUniversity: turn.university,
                         retryId: turn.id,
-                        hallucinationTest: turn.hallucinationTest,
+                        generatedTest: turn.generatedTest,
                       })}
                     />
                   ) : <LoadingReply />}
@@ -197,6 +240,7 @@ export default function App() {
                 }}>Try again</button>
               </div>
             )}
+            {testError && <p className="list-error" role="status">{testError}</p>}
             <label className="composer-label" htmlFor="question">Your question</label>
             <div className="composer-box">
               <textarea
@@ -214,11 +258,16 @@ export default function App() {
                 dir="auto"
               />
               <div className="composer-actions">
-                <button className="hallucination-test" type="button" disabled={Boolean(pending)}
-                  onClick={() => ask(HALLUCINATION_QUESTION, { selectedUniversity: "", hallucinationTest: true })}>
-                  Hallucination test
-                </button>
-                <button className="send" type="submit" disabled={Boolean(pending) || !input.trim()}>Send</button>
+                <div className="test-action">
+                  <button className="hallucination-test" type="button" disabled={busy}
+                    aria-describedby="hallucination-tooltip" onClick={startTest}>
+                    Hallucination test
+                  </button>
+                  <span className="test-tooltip" id="hallucination-tooltip" role="tooltip">
+                    Generates one admission question and checks the AI’s answer against a verified rule.
+                  </span>
+                </div>
+                <button className="send" type="submit" disabled={busy || !input.trim()}>Send</button>
               </div>
             </div>
             <div className="composer-meta">
@@ -291,7 +340,6 @@ function Reply({ turn, busy, expandedId, onPreview, onReference, onRetry }) {
   const appearance = reply.error ? "error" : warning ? "warning" : unknown ? "unknown" : "";
   const label = reply.error ? "Couldn’t connect" : warning ? "Search ended early" : unknown ? "Not in the official documents" : "";
   const sources = reply.sources || [];
-  const testPassed = reply.stopped === "guardrail" && sources.length === 0;
   const documents = new Set(sources.map(({ label, url }) => url || label)).size;
 
   return (
@@ -301,11 +349,7 @@ function Reply({ turn, busy, expandedId, onPreview, onReference, onRetry }) {
         <p className="reply-label">Answer from {documents} official {documents === 1 ? "document" : "documents"}</p>
       )}
       <div className="answer"><MessageText text={reply.error || reply.answer} sources={sources} onReference={onReference} /></div>
-      {turn.hallucinationTest && (
-        <p className={"test-result" + (testPassed ? " passed" : "")}>
-          {testPassed ? "Hallucination test passed" : "Hallucination test did not pass"}
-        </p>
-      )}
+      {reply.test && <TestResult test={reply.test} />}
       {(reply.error || warning) && <button className="retry" type="button" disabled={busy} onClick={onRetry}>Try again</button>}
       {sources.length > 0 && (
         <section className="footnotes" aria-label="Official sources">
@@ -314,6 +358,27 @@ function Reply({ turn, busy, expandedId, onPreview, onReference, onRetry }) {
         </section>
       )}
     </article>
+  );
+}
+
+function TestResult({ test }) {
+  const sourceUrl = officialLink(test.source.url);
+  return (
+    <section className="test-result" aria-label="Hallucination test result">
+      <p className="test-result-heading">
+        Hallucination test <strong className="test-verdict" data-verdict={test.verdict}>{test.verdict}</strong>
+      </p>
+      {test.reasons.length > 0 ? (
+        <ul>{test.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+      ) : <p>The grader reported no issues.</p>}
+      <p className="test-source">
+        Verified minimum <strong>{test.expected}</strong>
+        {sourceUrl && (
+          <> · <a href={sourceUrl.href} target="_blank" rel="noopener noreferrer">{test.source.label}</a></>
+        )}
+        {test.source.page && <> · PDF page {test.source.page}</>}
+      </p>
+    </section>
   );
 }
 

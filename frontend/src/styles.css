@@ -221,17 +221,35 @@ button:disabled { cursor: not-allowed; }
 .reply:is(.warning, .error) .reply-label { color: inherit; }
 
 .test-result {
-  width: fit-content;
-  margin: 12px 0 0;
-  padding: 4px 10px;
+  margin: 14px 0 0;
+  padding: 11px 13px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--paper);
+  border-radius: 10px;
+  background: var(--ground);
   color: var(--muted);
   font-size: 13px;
+}
+.test-result p { margin: 0; }
+.test-result ul { margin: 4px 0; padding-inline-start: 20px; }
+.test-result .test-result-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 5px;
+  color: var(--ink);
   font-weight: 650;
 }
-.test-result.passed { border-color: var(--blue-soft); background: var(--blue-soft); color: var(--blue); }
+.test-verdict {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: var(--warn-ink);
+  text-transform: capitalize;
+}
+.test-verdict[data-verdict="pass"] { background: var(--blue-soft); color: var(--blue); }
+.test-verdict[data-verdict="hallucination"] { background: var(--error); color: var(--error-ink); }
+.test-result .test-source { margin-top: 5px; overflow-wrap: anywhere; }
+.test-source a { color: var(--blue); text-underline-offset: .17em; }
 
 .retry {
   min-height: 34px;
@@ -404,6 +422,24 @@ button:disabled { cursor: not-allowed; }
 }
 .hallucination-test:hover:enabled { border-color: var(--blue); background: var(--blue-soft); }
 .hallucination-test:disabled { opacity: .65; }
+.test-action { position: relative; }
+.test-tooltip {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0;
+  bottom: calc(100% + 7px);
+  width: max-content;
+  max-width: min(290px, calc(100vw - 64px));
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  line-height: 1.45;
+  visibility: hidden;
+}
+.test-action:hover .test-tooltip, .test-action:focus-within .test-tooltip { visibility: visible; }
 
 .send {
   flex: 0 0 auto;
