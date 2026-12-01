@@ -93,36 +93,68 @@ def load_documents(folder=None):
 
 
 # ---------------------------------------------------------------- chunk
+HEADING_MAX_WORDS = 6   # a heading is a short line...
+HEADING_NEXT_WORDS = 6  # ...followed by a line at least this long (so a list of short lines has no headings)
+SENTENCE_END = re.compile(r"[.,;:،؛]$")
+
+
+def is_heading(words, next_words):
+    """A short line without closing punctuation, directly before a longer line ("Steps", "Requirements")."""
+    return (0 < len(words) <= HEADING_MAX_WORDS and len(next_words) >= HEADING_NEXT_WORDS
+            and not SENTENCE_END.search(words[-1]) and any(c.isalpha() for c in "".join(words)))
+
+
 def chunk_text(text, chunk_size=None, overlap=None):
-    """Cut a text into chunks of `chunk_size` words. Neighbouring chunks share `overlap` words.
+    """Cut a text into chunks of at most `chunk_size` words, keeping lines whole.
 
-    chunk_size: words per chunk (None = config.CHUNK_SIZE). overlap: shared words (None = config.CHUNK_OVERLAP).
-    Returns: a list of str, each chunk being its words joined with one space. Empty text gives [].
+    - Lines are packed whole; a line longer than chunk_size - overlap is cut into word pieces.
+    - Neighbouring chunks share up to `overlap` words: the last whole lines that fit, else the last words.
+    - A chunk that starts in the middle of a section gets "<heading>:" in front (inside chunk_size;
+      left out when there is no room), so "Steps" stays attached to the steps that follow it.
+      A heading ends at the next blank line (page break): PDF layout can put a title after its text.
+    chunk_size: None = config.CHUNK_SIZE. overlap: None = config.CHUNK_OVERLAP.
+    Returns: a list of str, words joined with one space. Empty text gives [].
 
-    chunk_text("one two three four five six seven eight nine ten", 4, 1)
-    -> ['one two three four', 'four five six seven', 'seven eight nine ten']
+    chunk_text("Steps\\none two three four five six\\nseven eight", 8, 0)
+    -> ['Steps one two three four five six', 'Steps: seven eight']
     """
-    if chunk_size is None:
-        chunk_size = config.CHUNK_SIZE
-    if overlap is None:
-        overlap = config.CHUNK_OVERLAP
+    size = config.CHUNK_SIZE if chunk_size is None else chunk_size
+    overlap = config.CHUNK_OVERLAP if overlap is None else overlap
+    if overlap >= size:
+        raise ValueError(f"overlap ({overlap}) must be smaller than the chunk size ({size})")
 
-    if overlap >= chunk_size:
-        raise ValueError(f"overlap ({overlap}) must be smaller than the chunk size ({chunk_size})")
+    lines = [line.split() for line in text.splitlines()]  # [] = a blank line (page or paragraph break)
+    piece = size - overlap  # a piece plus the overlap always fits in one chunk
+    units = []              # (words, heading in force, is the heading line itself)
+    heading = None
+    for i, words in enumerate(lines):
+        if not words:
+            heading = None  # a heading never runs past a page/paragraph break
+            continue
+        is_head = is_heading(words, lines[i + 1] if i + 1 < len(lines) else [])
+        if is_head:
+            heading = " ".join(words)
+        for start in range(0, len(words), piece):
+            units.append((words[start:start + piece], heading, is_head))
 
-    words = text.split()
-    if not words:
-        return []
-
-    step = chunk_size - overlap
-    chunks = []
-
-    for start in range(0, len(words), step):
-        end = start + chunk_size
-        chunks.append(" ".join(words[start:end]))
-        if end >= len(words):
-            break
-
+    chunks, carry, i = [], [], 0
+    while i < len(units):
+        _, head, is_head = units[i]
+        prefix = [] if (head is None or is_head) else (head + ":").split()
+        if len(prefix) + len(carry) + len(units[i][0]) > size:
+            prefix = []  # no room for the heading
+        body, first = list(carry), i
+        while i < len(units) and len(prefix) + len(body) + len(units[i][0]) <= size:
+            body += units[i][0]
+            i += 1
+        chunks.append(" ".join(prefix + body))
+        carry = []
+        for words, _, _ in reversed(units[first:i]):  # whole trailing lines that fit in the overlap
+            if len(carry) + len(words) > overlap:
+                break
+            carry = words + carry
+        if not carry and overlap:
+            carry = units[i - 1][0][-overlap:]
     return chunks
 
 
