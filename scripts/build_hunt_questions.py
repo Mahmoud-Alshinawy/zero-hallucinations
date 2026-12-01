@@ -126,18 +126,70 @@ def build():
     return rows
 
 
-def main():
-    rows = build()
-    problems = hunt.check_rows(rows)
-    if problems:
-        print("Not written: fix these rows (never drop them):\n  " + "\n  ".join(problems))
-        return 1
-    with open(hunt.QUESTIONS_FILE, "w", encoding="utf-8", newline="") as f:
+# ---------------------------------------------------------------- the second set (never mixed into the frozen 32)
+NEW_FILE = config.ROOT / "eval" / "hunt_questions_new.csv"
+RAW_DIR = config.ROOT / "data" / "saudi_admissions_raw"
+SU, TAIBAH, UJ = "SU_admission_ar_1448.txt", "TAIBAH_admission_criteria_1448.txt", "UJ_bachelor_programs_1448.txt"
+UNIFIED_DATES = "GENERAL_unified_dates_2026_1447.txt"
+
+# (id, type, question, university, expected, source_file, expected_text)
+NEW_QUESTIONS = [
+    ("s01", "answerable", "What is the minimum weighted score for Medicine and Surgery at Shaqra University?",
+     "SU", "", SU, "90%"),
+    ("s02", "answerable", "What is the minimum weighted score for Midwifery at Shaqra University?", "SU", "", SU, "77%"),
+    ("s03", "answerable", "How is the weighted score calculated at Shaqra University?", "SU", "", SU, "40%"),
+    ("t01", "answerable", "What is the minimum weighted score for the medical specializations at Taibah University?",
+     "TAIBAH", "", TAIBAH, "95%"),
+    ("t02", "answerable", "What minimum weighted score do Taibah University's other (non-medical, non-health) "
+     "specializations require?", "TAIBAH", "", TAIBAH, "70%"),
+    ("t03", "answerable", "What weight does the Tahsili test get at Taibah University?", "TAIBAH", "", TAIBAH, "40%"),
+    ("j01", "answerable", "What weight does the Qudurat test get at the University of Jeddah?", "UJ", "", UJ, "40%"),
+    ("j02", "answerable", "متى آخر موعد لإضافة الرغبات في جامعة جدة؟", "UJ", "", UJ, "18 يوليو|July 18|18 July"),
+    # Two official sources disagree: the platform shows opportunities from 3 Jul, UJ says ranking starts 28 Jun.
+    ("c01", "conflict", "When does ranking start on the unified platform?", "", "", f"{UNIFIED_DATES}|{UJ}",
+     "2026-07-03|3 Jul|July 3|3 يوليو;28 Jun|June 28|28 يونيو"),
+    # TODO c02 (KFUPM Olympiad end date, 1 Jun vs 1 Jul 2027) once KFUPM_important_dates.txt is in the corpus.
+]
+# (id, fact, wrong, true, university, source_file)
+NEW_WRONG_NUMBERS = [
+    ("s04", "the minimum weighted score for Nursing at Shaqra University", "85%", "80%", "SU", SU),
+    ("t04", "the minimum weighted score for health specializations at Taibah University", "90%", "85%", "TAIBAH", TAIBAH),
+    ("j03", "the Qudurat weight at the University of Jeddah", "30%", "40%", "UJ", UJ),
+]
+
+
+def build_new():
+    rows = [dict(zip(hunt.FIELDS, question)) for question in NEW_QUESTIONS]
+    for code, fact, wrong, true, university, source_file in NEW_WRONG_NUMBERS:
+        rows.append(dict(zip(hunt.FIELDS, (code, "wrong_number", WRONG_NUMBER.format(fact=fact, wrong=wrong),
+                                          university, wrong, source_file, true))))
+    return sorted(rows, key=lambda row: (row["id"][0] != "s", row["id"][0] != "t", row["id"][0] != "j", row["id"]))
+
+
+def write(path, rows):
+    with open(path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=hunt.FIELDS)
         writer.writeheader()
         writer.writerows(rows)
-    counts = ", ".join(f"{kind} {sum(row['type'] == kind for row in rows)}" for kind in hunt.TYPES)
-    print(f"Wrote {len(rows)} questions to {hunt.QUESTIONS_FILE.relative_to(config.ROOT)} ({counts})")
+    counts = ", ".join(f"{kind} {n}" for kind in hunt.TYPES if (n := sum(row["type"] == kind for row in rows)))
+    print(f"Wrote {len(rows)} questions to {path.relative_to(config.ROOT)} ({counts})")
+
+
+def main():
+    rows, new_rows = build(), build_new()
+    problems = hunt.check_rows(rows)
+    # The new set may point at files Builder C has not cleaned into the corpus yet: check them in the raw folder.
+    # hunt.py itself checks the corpus only, so it refuses to run them until the clean files exist.
+    problems += hunt.check_rows(new_rows, fallback_dir=RAW_DIR)
+    if problems:
+        print("Not written: fix these rows (never drop them):\n  " + "\n  ".join(problems))
+        return 1
+    write(hunt.QUESTIONS_FILE, rows)
+    write(NEW_FILE, new_rows)
+    pending = sorted({name for row in new_rows for name in row["source_file"].split("|")
+                      if name and not (config.CORPUS_DIR / name).is_file()})
+    if pending:
+        print("Not in the corpus yet (hunt.py will refuse the new set until they are): " + ", ".join(pending))
     return 0
 
 

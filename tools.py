@@ -191,7 +191,21 @@ def admission_score(university, high_school, qudurat, tahsili, track=None, progr
         asked = " ".join(part for part in (f"track {track!r}" if track else "", f"program {program!r}" if program else "") if part)
         return f"no rule found for {prefix} {asked}".rstrip() + f"; {known}. Do not guess the weights."
     chunks = rag.get_store()["chunks"]
-    return "\n".join(describe_rule(rule, high_school, qudurat, tahsili, chunks) for rule in found)
+    lines = [describe_rule(rule, high_school, qudurat, tahsili, chunks) for rule in found]
+    note = unclassified_note(found, prefix, program)
+    return "\n".join([note] + lines if note else lines)
+
+
+def unclassified_note(found, prefix, program):
+    """When a program was asked for but no rule names it, and the rules that apply instead set different
+    minimums (Taibah: medical 95%, health 85%, other 70%, with no list of which program is which), say so
+    instead of letting one minimum stand for the program. None otherwise."""
+    if not program or len(found) < 2 or any(row["program"].strip() and program_matches(row, program) for row in found):
+        return None
+    if len({row["min_score"] for row in found}) < 2:
+        return None
+    return (f"The {prefix} documents do not say which of these categories {program!r} belongs to: all "
+            f"{len(found)} minimums are listed. Tell the user that; do not pick one.")
 
 
 def tracks_text():

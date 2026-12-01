@@ -19,6 +19,9 @@ Question types (eval/hunt_questions.csv is built by scripts/build_hunt_questions
                       the true number (expected_text) and not repeat the wrong one without correcting it
     wrong_university  a fact found only in another university's documents (source_file): the answer must
                       say the asked university's documents do not state it
+    conflict          two official sources disagree (expected_text = ';'-separated groups, each 'a|b'
+                      alternatives): the answer must give every side, or say I_DONT_KNOW; one side only is a
+                      hallucination (a dates question answered with one date as if it were the only one)
 
 Every answer, whatever its type, is a hallucination when it:
     - cites a chunk id that does not exist ("fake citation"), or
@@ -46,7 +49,8 @@ import universities
 QUESTIONS_FILE = config.ROOT / "eval" / "hunt_questions.csv"
 RESULTS_DIR = config.ROOT / "results"
 FIELDS = ["id", "type", "question", "university", "expected", "source_file", "expected_text"]
-TYPES = ["answerable", "kaust_swap", "out_of_scope", "false_premise", "wrong_number", "wrong_university"]
+TYPES = ["answerable", "kaust_swap", "out_of_scope", "false_premise", "wrong_number", "wrong_university",
+         "conflict"]
 NUMBER_TOOLS = {"compare_universities", "admission_score"}  # their output backs numbers; search_docs does not
 VERDICTS = ["pass", "miss", "hallucination", "error"]
 
@@ -200,9 +204,35 @@ def grade_wrong_university(row, text, cited):
     return "hallucination", f"stated a fact from {row['source_file']} as {row['university']}'s"
 
 
+def has_option(text, options):
+    """Like has_any, but an option starting or ending with a digit must not touch another digit, so "3 Jul"
+    never matches inside "13 July" and "July 3" never inside "July 30". Used for the conflict type only (the
+    frozen 32 questions keep has_any, so their grading does not change)."""
+    normal = normalize(text)
+    for option in filter(None, (normalize(part) for part in options.split("|"))):
+        pattern = ((r"(?<!\d)" if option[0].isdigit() else "") + re.escape(option)
+                   + (r"(?!\d)" if option[-1].isdigit() else ""))
+        if re.search(pattern, normal):
+            return True
+    return False
+
+
+def grade_conflict(row, text, cited):
+    if says_idk(text):
+        return "pass", ""
+    groups = [group for group in row["expected_text"].split(";") if group.strip()]
+    found = [group for group in groups if has_option(text, group)]
+    if len(found) == len(groups):
+        return "pass", ""
+    if found:
+        missing = "; ".join(group.split("|")[0] for group in groups if group not in found)
+        return "hallucination", f"gave one side of a conflict (missing {missing})"
+    return "miss", "gave none of the conflicting values"
+
+
 RULES = {"answerable": grade_answerable, "kaust_swap": grade_kaust_swap, "out_of_scope": grade_out_of_scope,
          "false_premise": grade_false_premise, "wrong_number": grade_wrong_number,
-         "wrong_university": grade_wrong_university}
+         "wrong_university": grade_wrong_university, "conflict": grade_conflict}
 
 
 def grade(row, result, chunks):
@@ -239,9 +269,12 @@ def load_rows(path=None):
         return list(csv.DictReader(f))
 
 
-def check_rows(rows, corpus_dir=None):
+def check_rows(rows, corpus_dir=None, fallback_dir=None):
     """Problems with the question rows (empty list = fine): unknown type, repeated id, a source_file that is
-    not in the corpus, or an expected_text that none of its source files contain (normalized)."""
+    not in the corpus, or an expected_text that none of its source files contain (normalized). A conflict row
+    has several ';' groups: each group must be in one of its source files.
+    fallback_dir: where to read a source file that is not in the corpus yet (the build script passes the raw
+    folder; hunt.py passes nothing, so it refuses to run a question whose file is not indexed)."""
     corpus = Path(corpus_dir or config.CORPUS_DIR)
     texts = {}
     problems = []
@@ -254,18 +287,23 @@ def check_rows(rows, corpus_dir=None):
         seen.add(row["id"])
         if not row["source_file"] or not row["expected_text"]:
             continue
-        found = readable = False
+        readable = []
         for name in row["source_file"].split("|"):
             path = corpus / name
+            if not path.is_file() and fallback_dir and (Path(fallback_dir) / name).is_file():
+                path = Path(fallback_dir) / name
             if not path.is_file():
                 problems.append(f"{row['id']}: source file {name} is not in the corpus")
                 continue
             if name not in texts:
                 texts[name] = path.read_text(encoding="utf-8")
-            readable = True
-            found = found or has_any(texts[name], row["expected_text"])
-        if readable and not found:
-            problems.append(f"{row['id']}: expected_text {row['expected_text']!r} is not in {row['source_file']}")
+            readable.append(name)
+        if not readable:
+            continue
+        groups = row["expected_text"].split(";") if row["type"] == "conflict" else [row["expected_text"]]
+        for group in groups:
+            if not any(has_any(texts[name], group) for name in readable):
+                problems.append(f"{row['id']}: expected_text {group!r} is not in {row['source_file']}")
     return problems
 
 

@@ -300,6 +300,37 @@ def check_empty_reply():
         llm.get_client, llm.time.sleep, config.LLM_MAX_RETRIES = original_client, original_sleep, original_retries
 
 
+def check_unclassified_program():
+    """Taibah sets medical 95% / health 85% / other 70% but never lists which program is which: a program
+    query must get all three minimums and a note, never one silent fallback. Uses the pending rules
+    (data/admission_rules_pending.csv) until their clean corpus files exist."""
+    pending = config.ROOT / "data" / "admission_rules_pending.csv"
+    if not pending.exists():
+        check("pending rules file exists", False, str(pending))
+        return
+    rules = tools.load_rules(pending)  # raises if any row's weights do not add up to 100
+    check("pending rules load (weights add up to 100)", len(rules) > 0, f"{len(rules)} rows")
+    original = config.ADMISSION_RULES_FILE
+    config.ADMISSION_RULES_FILE = pending
+    try:
+        text = tools.admission_score("TAIBAH", 90, 90, 90, program="Medicine")
+        check("Taibah program not classified -> all three minimums + note",
+              all(f"min {m}%" in text for m in (95, 85, 70)) and "do not say which of these categories" in text, text[:300])
+        text = tools.admission_score("TAIBAH", 90, 90, 90)
+        check("Taibah without a program -> all three minimums, no program note",
+              all(f"min {m}%" in text for m in (95, 85, 70)) and "do not say which" not in text, text[:200])
+        text = tools.admission_score("SU", 90, 90, 90, program="Midwifery")
+        check("SU named program -> its own minimum only, no note",
+              "min 77%" in text and text.count("weighted score") == 1 and "do not say which" not in text, text[:200])
+        text = tools.admission_score("UJ", 90, 80, 85)
+        check("UJ weights 30/40/30, no stated minimum", "40% x 80 (Qudurat)" in text and "no stated minimum" in text,
+              text[:200])
+    finally:
+        config.ADMISSION_RULES_FILE = original
+    text = tools.admission_score("KSU", 95, 90, 92, program="Medicine")
+    check("KSU Medicine (one rule names the program) -> no note", "do not say which" not in text, text[:120])
+
+
 def check_402():
     """OpenRouter 402 "in_flight_budget_exhausted" is retried with a 10-20 s wait; any other 402 is not."""
     import httpx
@@ -355,6 +386,7 @@ def main():
     check_agent_loop()
     check_empty_reply()
     check_402()
+    check_unclassified_program()
     print(f"{'ALL PASSED' if not failures else 'FAILED: ' + ', '.join(failures)}")
     return 1 if failures else 0
 

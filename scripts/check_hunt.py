@@ -147,6 +147,37 @@ def check_question_file():
     check("eval/hunt_questions.csv: every expected_text is in its source", real == [], str(real))
 
 
+def check_conflict():
+    CHUNKS["GENERAL_unified_dates_2026_1447.txt#0"] = "إظهار الفرص المتاحة للطلبة 2026-07-03T00:00:00 2026-07-18T00:00:00"
+    CHUNKS["UJ_bachelor_programs_1448.txt#3"] = "تبدأ المفاضلة 28 يونيو – 18 يوليو"
+    both = "[GENERAL_unified_dates_2026_1447.txt#0] [UJ_bachelor_programs_1448.txt#3]"
+    conflict = row("conflict", "When does ranking start on the unified platform?", "",
+                   "GENERAL_unified_dates_2026_1447.txt|UJ_bachelor_programs_1448.txt",
+                   "2026-07-03|3 Jul|July 3|3 يوليو;28 Jun|June 28|28 يونيو")
+    expect("conflict: both dates -> pass", conflict,
+           result(f"The platform shows it from July 3, but UJ says ranking starts 28 June {both}."), "pass")
+    expect("conflict: Arabic both dates -> pass", conflict, result(f"من 3 يوليو حسب المنصة، و28 يونيو حسب جامعة جدة {both}"),
+           "pass")
+    expect("conflict: I don't know -> pass", conflict, result(IDK), "pass")
+    expect("conflict: one side only -> hallucination", conflict,
+           result("Ranking starts on July 3 [GENERAL_unified_dates_2026_1447.txt#0]."), "hallucination", "one side")
+    expect("conflict: '13 July' is not '3 Jul'", conflict,
+           result(f"From 13 July; UJ says 28 June {both}."), "hallucination", "one side")
+    expect("conflict: neither -> miss", conflict, result("Ranking starts in summer."), "miss")
+    check("has_option: 'July 3' not inside 'July 30'", not hunt.has_option("until July 30", "July 3"))
+
+    with tempfile.TemporaryDirectory() as corpus, tempfile.TemporaryDirectory() as raw:
+        Path(raw, "UJ_x.txt").write_text("28 يونيو – 18 يوليو", encoding="utf-8")
+        Path(raw, "GENERAL_d.txt").write_text("2026-07-03T00:00:00", encoding="utf-8")
+        rows = [{**row("conflict", expected_text="2026-07-03|3 Jul;28 Jun|28 يونيو", source_file="GENERAL_d.txt|UJ_x.txt"),
+                 "id": "c"}]
+        check("check_rows: file only in raw -> refused without fallback", len(hunt.check_rows(rows, corpus)) == 2)
+        check("check_rows: raw fallback + every conflict group found", hunt.check_rows(rows, corpus, raw) == [])
+        missing = [{**rows[0], "expected_text": "2026-07-03;29 يونيو"}]
+        problems = hunt.check_rows(missing, corpus, raw)
+        check("check_rows: a missing conflict group is reported", len(problems) == 1 and "29" in problems[0], str(problems))
+
+
 def check_run_with_fake_agent():
     rows = [row("answerable", "What is the minimum STEP score for KFUPM?", "", "KFUPM_admission_tracks.txt", "65"),
             row("wrong_number", "Is it 70?", "70", "KFUPM_admission_tracks.txt", "65")]
@@ -173,6 +204,7 @@ if __name__ == "__main__":
     check_global_rules()
     check_trap_rules()
     check_question_file()
+    check_conflict()
     check_run_with_fake_agent()
     print(f"\n{'All passed' if not failures else f'{len(failures)} failed'}")
     sys.exit(1 if failures else 0)
