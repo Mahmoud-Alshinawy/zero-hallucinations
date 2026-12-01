@@ -186,3 +186,8 @@ JU,weight_scientific_engineering_health_and_business_qudurat,30%,JU_admission_gu
 JU,weight_scientific_engineering_health_and_business_tahsili,40%,JU_admission_guide_1448.txt,32,الثانوية العامة 30%	اختبار القدرات 30%	اختبار التحصيلي 40%,
 JU,weight_theoretical_and_humanities_school,50%,JU_admission_guide_1448.txt,34,الثانوية العامة 50%	اختبار القدرات 50%,
 JU,weight_theoretical_and_humanities_qudurat,50%,JU_admission_guide_1448.txt,34,الثانوية العامة 50%	اختبار القدرات 50%,
+IU,weight_theoretical_school,50%,IU_admission_1448.txt,21,الكليات النظرية	الشهادة الثانوية	50,
+IU,weight_theoretical_qudurat,50%,IU_admission_1448.txt,22,اختبار القدرات العامة	50,
+IU,weight_scientific_school,30%,IU_admission_1448.txt,23,الكليات العلمية	الشهادة الثانوية	30,
+IU,weight_scientific_qudurat,30%,IU_admission_1448.txt,24,اختبار القدرات العامة	30,
+IU,weight_scientific_tahsili,40%,IU_admission_1448.txt,25,الاختبار التحصيلي	40,
