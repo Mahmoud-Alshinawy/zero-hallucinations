@@ -51,3 +51,99 @@ GENERAL,application_dates_preference_submission,2025-11-05T00:15:00 – 2026-07-
 GENERAL,application_dates_available_opportunities,2026-07-03T00:00:00 – 2026-07-18T00:00:00,GENERAL_unified_dates_2026_1447.txt,3,إظهار الفرص المتاحة للطلبة	2026-07-03T00:00:00	2026-07-18T00:00:00,
 GENERAL,application_dates_results_and_confirmation,2026-07-19T00:00:00 – 2026-07-21T00:00:00,GENERAL_unified_dates_2026_1447.txt,4,إعلان نتائج القبول وتأكيد الاختيار	2026-07-19T00:00:00	2026-07-21T00:00:00,
 GENERAL,application_dates_additional_opportunities,2026-07-22T00:00:00 – 2026-08-02T23:59:00,GENERAL_unified_dates_2026_1447.txt,5,الفرص المتبقية	2026-07-22T00:00:00	2026-08-02T23:59:00,
+IMAMU,weight_theoretical_bachelor_school,30%,IMAMU_admission_guide_1448.pdf,8,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_theoretical_bachelor_qudurat,30%,IMAMU_admission_guide_1448.pdf,8,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_theoretical_bachelor_tahsili,40%,IMAMU_admission_guide_1448.pdf,8,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_applied_bachelor_school,30%,IMAMU_admission_guide_1448.pdf,9,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_applied_bachelor_qudurat,30%,IMAMU_admission_guide_1448.pdf,9,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_applied_bachelor_tahsili,40%,IMAMU_admission_guide_1448.pdf,9,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_medicine_school,30%,IMAMU_admission_guide_1448.pdf,10,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ
+30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_medicine_qudurat,30%,IMAMU_admission_guide_1448.pdf,10,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ
+30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_medicine_tahsili,40%,IMAMU_admission_guide_1448.pdf,10,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ
+30%
+30%
+40%
+ اﺧﺘﺒﺎر اﻟﻘﺪرات
+ اﻻﺧﺘﺒﺎر اﻟﺘﺤﺼﻴﻠﻲ",
+IMAMU,weight_nursing_school,30%,IMAMU_admission_guide_1448.pdf,11,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ
+30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_nursing_qudurat,30%,IMAMU_admission_guide_1448.pdf,11,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ
+30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_nursing_tahsili,40%,IMAMU_admission_guide_1448.pdf,11,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ
+30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_theoretical_diploma_school,30%,IMAMU_admission_guide_1448.pdf,12,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_theoretical_diploma_qudurat,30%,IMAMU_admission_guide_1448.pdf,12,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_theoretical_diploma_tahsili,40%,IMAMU_admission_guide_1448.pdf,12,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_applied_diploma_school,30%,IMAMU_admission_guide_1448.pdf,13,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_applied_diploma_qudurat,30%,IMAMU_admission_guide_1448.pdf,13,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
+IMAMU,weight_applied_diploma_tahsili,40%,IMAMU_admission_guide_1448.pdf,13,"اﻟﺸﻬﺎدة اﻟﺜﺎﻧﻮﻳﺔ30%
+30%
+40%
+ اﻟﻘﺪرات  اﺧﺘﺒﺎر
+ اﻟﺘﺤﺼﻴﻠﻲ  اﻻﺧﺘﺒﺎر",
