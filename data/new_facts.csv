@@ -47,3 +47,7 @@ KAU,weight_tahsili,30%,KAU_admission_guide_1448.pdf,p8 image,"%30
 KAU,weight_step,10%,KAU_admission_guide_1448.pdf,p8 image,"%10
 درجة اختبار كفايات
 اللغة الإنجليزية STEP",NEEDS_HUMAN_CHECK
+GENERAL,application_dates_preference_submission,2025-11-05T00:15:00 – 2026-07-18T00:00:00,GENERAL_unified_dates_2026_1447.txt,2,إضافة الرغبات	2025-11-05T00:15:00	2026-07-18T00:00:00,
+GENERAL,application_dates_available_opportunities,2026-07-03T00:00:00 – 2026-07-18T00:00:00,GENERAL_unified_dates_2026_1447.txt,3,إظهار الفرص المتاحة للطلبة	2026-07-03T00:00:00	2026-07-18T00:00:00,
+GENERAL,application_dates_results_and_confirmation,2026-07-19T00:00:00 – 2026-07-21T00:00:00,GENERAL_unified_dates_2026_1447.txt,4,إعلان نتائج القبول وتأكيد الاختيار	2026-07-19T00:00:00	2026-07-21T00:00:00,
+GENERAL,application_dates_additional_opportunities,2026-07-22T00:00:00 – 2026-08-02T23:59:00,GENERAL_unified_dates_2026_1447.txt,5,الفرص المتبقية	2026-07-22T00:00:00	2026-08-02T23:59:00,
