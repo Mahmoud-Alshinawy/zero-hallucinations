@@ -76,6 +76,7 @@ READ_ONLY_PATHS = ("data", "eval/questions.json")
 CHECKS = {
     "eval": ["python", "eval_runner.py"],
     "tests": ["python", "-m", "pytest", "-q"],
+    "search": ["python", "scripts/check_search.py"],
 }
 
 # A RAG harness should not trust "I changed it, it works". After the last edit, the

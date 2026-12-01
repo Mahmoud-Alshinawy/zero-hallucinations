@@ -2,7 +2,7 @@ file,university,url,notes
 KFUPM_admission_guide_2026.pdf,KFUPM,https://admissions.kfupm.edu.sa/docs/default-source/default-document-library/digital-version_en_2026.pdf,"English; 7 pages; cover says ""Joining KFUPM 2027"""
 KFUPM_admission_tracks.txt,KFUPM,https://admissions.kfupm.edu.sa/en/new-admission/admission's-tracks,copied page text
 KSU_admission_criteria.pdf,KSU,https://dar.ksu.edu.sa/sites/dar.ksu.edu.sa/files/2026-06/admgen.pdf,English; 15 pages; page 1 extracts as junk (/gid...)
-KSU_bachelor_programs_2026_2027.txt,KSU,https://dar.ksu.edu.sa/en/ksu-admission,2026/2027 programs by college and gender; table flattened to check marks; needs manual rewrite
+KSU_bachelor_programs_2026_2027.txt,KSU,https://dar.ksu.edu.sa/en/ksu-admission,rebuilt from the page's HTML table on 2026-12-01
 KAU_admission_guide_1448.pdf,KAU,https://kau.edu.sa/web/static/0412f4dc-d471-44d8-b954-532a0638fc9a,ARABIC; 1448/1449 AH guide; heavy tatweel; linked from the KAU full-time programs page
 IAU_admission_terms.txt,IAU,https://admitportal.iau.edu.sa/web/en/Article/Index/1051,mentions 1443-1447 AH: may be last cycle's page
 IAU_acceptance_procedure.txt,IAU,https://admitportal.iau.edu.sa/web/en/Article/Index/38,weighted formula 30/30/40

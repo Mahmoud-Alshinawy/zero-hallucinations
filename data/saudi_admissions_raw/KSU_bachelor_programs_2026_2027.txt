@@ -2,312 +2,96 @@ Source: https://dar.ksu.edu.sa/en/ksu-admission (retrieved 2026-12-01)
 
 The Deanship of Admission and Registration Affairs announces the offering of additional academic programs for the upcoming academic year (2026/2027), including a number of bachelor’s degree programs in the scientific and humanities disciplines, as part of expanding options for secondary school graduates who wish to enroll in these specializations.
 First: Bachelor's Degree Programs Available for Admission (2026/2027) - Classified by College and Gender
-College
-Program
-Male Students
-Female Students
-Humanities and Social Sciences
-Information Science
-✓
-✓
-Mass Communication
-✓
-✓
-Arabic Language
-✓
-✓
-History
-✓
-✓
-Geography
-✓
-✓
-Social Studies-Sociology
-✓
-✓
-Social Studies-Social Work
-✓
-✓
-Education
-Psychologist
-✓
-✓
-Quranic Studies
-✓
-✓
-Pre-Primary Education
-—
-✓
-(Females only)
-Sharia
-✓
-✓
-Language Sciences
-English Language and Literature
-✓
-✓
-English Language and Translation
-✓
-✓
-French Language and Translation
-✓
-✓
-Chinese Language and Translation
-✓
-✓
-Spanish Language and Translation
-✓
-(Males only)
-—
-Japanese Language and Translation
-✓
-(Males only)
-—
-Arts
-Visual Arts
-✓
-✓
-Graphic Design
-✓
-✓
-Arts in Theater
-✓
-✓
-Cinematic Arts
-✓
-✓
-Law and Political Science
-Laws (LLB)
-✓
-✓
-Political Sciences
-✓
-✓
-Tourism and Archaeology
-Archaeology
-✓
-✓
-Heritage Resources Management and Tour Guidance
-✓
-✓
-Tourism and Hotel Management
-✓
-✓
-Sport Sciences and Physical Activity
-Sport Sciences and Physical Activity – General
-✓
-✓
-Medicine
-Medicine and Surgery (for Academically Distinguished Students)*
-✓
-✓
-Dentistry
-General Dentistry
-✓
-✓
-Pharmacy
-Doctor of Pharmacy
-✓
-✓
-Prince Sultan Bin Abdulaziz for Emergency Medical Services
-Science in Emergency Medical Services
-✓
-✓
-Nursing
-Nursing
-✓
-✓
-Science in Midwifery
-—
-✓ (Females only)
-Applied Medical Sciences
-Biomedical Engineering
-✓
-✓
-Clinical Laboratory Sciences
-✓
-✓
-Radiological Sciences
-✓
-✓
-Dental Hygiene
-✓
-✓
-Dental Technology
-✓
-✓
-Clinical Nutrition
-✓
-✓
-Rehabilitation Speech-Hearing
-✓
-✓
-Physical Therapy
-✓
-✓
-Occupational Therapy
-✓
-✓
-Community Health Sciences -  Health Education
-✓
-✓
-Respiratory Therapy
-✓
-✓
-Optometry Doctor
-✓
-✓
-Prosthetics and Orthotics
-✓
-✓
-Engineering
-Civil Engineering
-✓
-(Males only)
-—
-Surveying Engineering
-✓ (Males only)
-—
-Electrical Engineering (Academically Distinguished Students)*
-✓ (Males only)
-—
-Mechanical Engineering (Academically Distinguished Students)*
-✓ (Males only)
-—
-Chemical Engineering
-✓ (Males only)
-—
-Petroleum and Natural Gas Engineering
-✓ (Males only)
-—
-Industrial Engineering (Academically Distinguished Students)*
-✓ (Males only)
-—
-Sciences
-Statistics
-✓
-✓
-Operations Research
-✓ (Males only)
-—
-Botany
-✓
-✓
-Microbiology
-✓
-✓
-Chemistry
-✓
-✓
-Zoology
-✓ (Males only)
-—
-Biochemistry
-✓
-✓
-Geology
-✓ (Males only)
-—
-Geophysics
-✓ (Males only)
-—
-Physics
-✓
-✓
-Mathematics
-✓
-✓
-Actuarial and Financial Mathematics
-✓
-✓
-Architecture and Planning
-Architecture and Building Science
-✓
-✓
-Planning and Urban Design
-✓
-✓
-Computer and Information Sciences
-Computer Science (Academically Distinguished Students)*
-✓
-✓
-Computer Engineering (Academically Distinguished Students)*
-✓ (Males only)
-—
-Software Engineering (Academically Distinguished Students)*
-✓
-✓
-Information Systems (Academically Distinguished Students)*
-✓
-✓
-Information Technology (Academically Distinguished Students)*
-—
-✓ (Females only)
-Food and Agricultural Sciences
-Plant Production Sciences
-✓
-(Males only)
-—
-Plant Protection
-✓
-(Males only)
-—
-Agricultural Engineering
-✓
-(Males only)
-—
-Animal Production
-✓
-(Males only)
-—
-Applied Economics
-✓
-(Males only)
-—
-Food Science & Human Nutrition
-✓
-(Males only)
-—
-Business Administration
-Accounting
-✓
-✓
-Finance
-✓
-✓
-Management Information Systems
-✓
-✓
-Marketing
-✓
-✓
-Management
-✓
-✓
-Economics
-✓
-✓
-Applied Engineering (Muzahmia)
-Applied Electrical Engineering
-✓
-(Males only)
-Applied Mechanical Engineering
-✓
-(Males only)
-Applied Computer Sciences (Muzahmia)
-Applied Computer Sciences
-✓
-(Males only)
-Applied Information Systems
-✓
-(Males only)
-Applied Business Administration (Muzahmia)
-Applied Finance
-✓
-(Males only)
-Applied Marketing
-✓
-(Males only)
+Information Science (Humanities and Social Sciences): male yes, female yes
+Mass Communication (Humanities and Social Sciences): male yes, female yes
+Arabic Language (Humanities and Social Sciences): male yes, female yes
+History (Humanities and Social Sciences): male yes, female yes
+Geography (Humanities and Social Sciences): male yes, female yes
+Social Studies-Sociology (Humanities and Social Sciences): male yes, female yes
+Social Studies-Social Work (Humanities and Social Sciences): male yes, female yes
+Psychologist (Education): male yes, female yes
+Quranic Studies (Education): male yes, female yes
+Pre-Primary Education (Education): male no, female yes (Females only)
+Sharia (Education): male yes, female yes
+English Language and Literature (Language Sciences): male yes, female yes
+English Language and Translation (Language Sciences): male yes, female yes
+French Language and Translation (Language Sciences): male yes, female yes
+Chinese Language and Translation (Language Sciences): male yes, female yes
+Spanish Language and Translation (Language Sciences): male yes, female no (Males only)
+Japanese Language and Translation (Language Sciences): male yes, female no (Males only)
+Visual Arts (Arts): male yes, female yes
+Graphic Design (Arts): male yes, female yes
+Arts in Theater (Arts): male yes, female yes
+Cinematic Arts (Arts): male yes, female yes
+Laws (LLB) (Law and Political Science): male yes, female yes
+Political Sciences (Law and Political Science): male yes, female yes
+Archaeology (Tourism and Archaeology): male yes, female yes
+Heritage Resources Management and Tour Guidance (Tourism and Archaeology): male yes, female yes
+Tourism and Hotel Management (Tourism and Archaeology): male yes, female yes
+Sport Sciences and Physical Activity – General (Sport Sciences and Physical Activity): male yes, female yes
+Medicine and Surgery (for Academically Distinguished Students)* (Medicine): male yes, female yes
+General Dentistry (Dentistry): male yes, female yes
+Doctor of Pharmacy (Pharmacy): male yes, female yes
+Science in Emergency Medical Services (Prince Sultan Bin Abdulaziz for Emergency Medical Services): male yes, female yes
+Nursing (Nursing): male yes, female yes
+Science in Midwifery (Nursing): male no, female yes (Females only)
+Biomedical Engineering (Applied Medical Sciences): male yes, female yes
+Clinical Laboratory Sciences (Applied Medical Sciences): male yes, female yes
+Radiological Sciences (Applied Medical Sciences): male yes, female yes
+Dental Hygiene (Applied Medical Sciences): male yes, female yes
+Dental Technology (Applied Medical Sciences): male yes, female yes
+Clinical Nutrition (Applied Medical Sciences): male yes, female yes
+Rehabilitation Speech-Hearing (Applied Medical Sciences): male yes, female yes
+Physical Therapy (Applied Medical Sciences): male yes, female yes
+Occupational Therapy (Applied Medical Sciences): male yes, female yes
+Community Health Sciences - Health Education (Applied Medical Sciences): male yes, female yes
+Respiratory Therapy (Applied Medical Sciences): male yes, female yes
+Optometry Doctor (Applied Medical Sciences): male yes, female yes
+Prosthetics and Orthotics (Applied Medical Sciences): male yes, female yes
+Civil Engineering (Engineering): male yes, female no (Males only)
+Surveying Engineering (Engineering): male yes, female no (Males only)
+Electrical Engineering (Academically Distinguished Students)* (Engineering): male yes, female no (Males only)
+Mechanical Engineering (Academically Distinguished Students)* (Engineering): male yes, female no (Males only)
+Chemical Engineering (Engineering): male yes, female no (Males only)
+Petroleum and Natural Gas Engineering (Engineering): male yes, female no (Males only)
+Industrial Engineering (Academically Distinguished Students)* (Engineering): male yes, female no (Males only)
+Statistics (Sciences): male yes, female yes
+Operations Research (Sciences): male yes, female no (Males only)
+Botany (Sciences): male yes, female yes
+Microbiology (Sciences): male yes, female yes
+Chemistry (Sciences): male yes, female yes
+Zoology (Sciences): male yes, female no (Males only)
+Biochemistry (Sciences): male yes, female yes
+Geology (Sciences): male yes, female no (Males only)
+Geophysics (Sciences): male yes, female no (Males only)
+Physics (Sciences): male yes, female yes
+Mathematics (Sciences): male yes, female yes
+Actuarial and Financial Mathematics (Sciences): male yes, female yes
+Architecture and Building Science (Architecture and Planning): male yes, female yes
+Planning and Urban Design (Architecture and Planning): male yes, female yes
+Computer Science (Academically Distinguished Students)* (Computer and Information Sciences): male yes, female yes
+Computer Engineering (Academically Distinguished Students)* (Computer and Information Sciences): male yes, female no (Males only)
+Software Engineering (Academically Distinguished Students)* (Computer and Information Sciences): male yes, female yes
+Information Systems (Academically Distinguished Students)* (Computer and Information Sciences): male yes, female yes
+Information Technology (Academically Distinguished Students)* (Computer and Information Sciences): male no, female yes (Females only)
+Plant Production Sciences (Food and Agricultural Sciences): male yes, female no (Males only)
+Plant Protection (Food and Agricultural Sciences): male yes, female no (Males only)
+Agricultural Engineering (Food and Agricultural Sciences): male yes, female no (Males only)
+Animal Production (Food and Agricultural Sciences): male yes, female no (Males only)
+Applied Economics (Food and Agricultural Sciences): male yes, female no (Males only)
+Food Science & Human Nutrition (Food and Agricultural Sciences): male yes, female no (Males only)
+Accounting (Business Administration): male yes, female yes
+Finance (Business Administration): male yes, female yes
+Management Information Systems (Business Administration): male yes, female yes
+Marketing (Business Administration): male yes, female yes
+Management (Business Administration): male yes, female yes
+Economics (Business Administration): male yes, female yes
+Applied Electrical Engineering (Applied Engineering (Muzahmia)): male yes, female no (Males only)
+Applied Mechanical Engineering (Applied Engineering (Muzahmia)): male yes, female no (Males only)
+Applied Computer Sciences (Applied Computer Sciences (Muzahmia)): male yes, female no (Males only)
+Applied Information Systems (Applied Computer Sciences (Muzahmia)): male yes, female no (Males only)
+Applied Finance (Applied Business Administration (Muzahmia)): male yes, female no (Males only)
+Applied Marketing (Applied Business Administration (Muzahmia)): male yes, female no (Males only)
 * Applications to these programs are available for academically distinguished students in accordance with the following requirements and regulations:
 Medicine and Surgery Program for Academically Distinguished Students:
 Applicants must achieve a minimum weighted score of 95% to apply. To continue in the program, students must maintain a minimum cumulative GPA of 4.5 out of 5 in the first year’s courses as per the program’s plan.
@@ -331,4 +115,3 @@ The applicant must not currently be enrolled at another university inside or out
 Students with disabilities who are exempt from National Center for Assessment tests — in accordance with disabilities approved by the Academic Council — may be admitted to available programs in humanities colleges, based on the type of disability.
 The applicant must not have previously obtained a bachelor's degree.
 Click here for The Admission Guide for undergraduate programs for the academic year 2026–2027
-شارك هذه الصفحة

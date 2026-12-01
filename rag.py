@@ -1,14 +1,14 @@
 """
 rag.py - from documents to a searchable index.
 
-    documents  ->  chunks  ->  embeddings  ->  index  ->  search_docs()
+    documents  ->  chunks (with a university header)  ->  embeddings  ->  index  ->  search_docs()
 
-search_docs() returns a list of {"id", "text", "source", "chunk", "score"}, best first.
-answer.py and tools.py use it.
+search_docs() returns a list of {"id", "text", "source", "chunk", "university", "url", "score"},
+best first. answer.py and tools.py use it.
 
     import rag
-    for hit in rag.search_docs("What is the minimum high school GPA?", k=3):
-        print(round(hit["score"], 2), hit["source"], hit["chunk"], hit["text"][:80])
+    for hit in rag.search_docs("What is the minimum high school GPA?", university="KSU"):
+        print(round(hit["score"], 2), hit["id"], hit["text"][:80])
 """
 import glob
 import os
@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 import config
+import universities
 
 try:
     import chromadb  # ChromaDB: a vector database
@@ -36,7 +37,7 @@ def read_file(path):
     """
     path = Path(path)
     suffix = path.suffix.lower()
-    
+
     if suffix in ('.md', '.txt'):
         with open(path, encoding="utf-8") as f:
             return f.read()
@@ -55,30 +56,39 @@ def read_file(path):
         return None
 
 
-def load_documents(folder=None):
-    """Read every document in a folder.
+def split_source_line(text):
+    """'Source: <url>\\n...' -> (url, rest). A text without that first line gives (None, text)."""
+    first, _, rest = text.partition("\n")
+    if first.startswith("Source:"):
+        return first.split()[1], rest
+    return None, text
 
-    folder: a folder path, or None for config.CORPUS_DIR. The documents are directly
-    in this folder (there is no docs/ subfolder).
-    Returns: a list of dicts, one per readable file, in file-name order:
-        [{"source": "KSU_admission_criteria.txt", "text": "Source: https://... The applicant must ..."}, ...]
-    "source" is the file name only (os.path.basename), never a full path.
+
+def load_documents(folder=None):
+    """Read every document in a folder (None = config.CORPUS_DIR), in file-name order.
+
+    Returns: [{"source": "KSU_admission_criteria.txt", "university": "KSU", "url": "https://...",
+               "text": "The applicant must ..."}, ...]
+    The "Source: <url>" first line is moved into "url", so it is stored, not searched.
     """
     folder = Path(folder or config.CORPUS_DIR)
     docs = []
     skipped = []
-    
+
     for path_str in sorted(glob.glob(str(folder / "*"))):
         text = read_file(path_str)
         if text is None:
             skipped.append(os.path.basename(path_str))
-        else:
-            docs.append({"source": os.path.basename(path_str), "text": text})
-    
+            continue
+        source = os.path.basename(path_str)
+        url, text = split_source_line(text)
+        docs.append({"source": source, "university": universities.prefix_of(source),
+                     "url": url or "", "text": text})
+
     print(f"Loaded {len(docs)} documents from {folder}")
     if skipped:
         print("Skipped:", "\n  ".join([""] + skipped))
-    
+
     return docs
 
 
@@ -96,109 +106,97 @@ def chunk_text(text, chunk_size=None, overlap=None):
         chunk_size = config.CHUNK_SIZE
     if overlap is None:
         overlap = config.CHUNK_OVERLAP
-    
+
     if overlap >= chunk_size:
-        raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
-    
+        raise ValueError(f"overlap ({overlap}) must be smaller than the chunk size ({chunk_size})")
+
     words = text.split()
     if not words:
         return []
-    
+
     step = chunk_size - overlap
     chunks = []
-    
+
     for start in range(0, len(words), step):
         end = start + chunk_size
-        chunk = " ".join(words[start:end])
-        chunks.append(chunk)
+        chunks.append(" ".join(words[start:end]))
         if end >= len(words):
             break
-    
+
     return chunks
 
 
 def make_chunks(documents):
-    """Chunk every document. Each chunk remembers where it came from.
+    """Chunk every document. Each chunk starts with its university's header and remembers where it
+    came from. The header counts INSIDE config.CHUNK_SIZE, so a chunk never grows past it.
 
-    documents: the list from load_documents().
     Returns: a list of dicts, numbered from 0 inside each document:
-        {"id": "KSU_admission_criteria.txt#0", "source": "KSU_admission_criteria.txt",
-         "chunk": 0, "text": "..."}
+        {"id": "KSU_admission_criteria.txt#0", "source": "KSU_admission_criteria.txt", "chunk": 0,
+         "university": "KSU", "url": "https://...",
+         "text": "King Saud University (KSU) جامعة الملك سعود admission: The applicant must ..."}
     The id MUST be exactly f"{source}#{number}" with a plain integer: the citation code only accepts ids
     like "file.txt#3" (never "file.txt#3-1").
     """
+    table = universities.load()
     chunks = []
-    
+
     for doc in documents:
-        if config.CHUNK_BY_SECTION:
-            pieces = chunk_by_section(doc)
-        else:
-            pieces = chunk_text(doc["text"])
-        
-        for number, text in enumerate(pieces):
-            chunk = {
+        header = universities.header(doc["university"], table)
+        body_size = config.CHUNK_SIZE - len(header.split())
+        if body_size <= config.CHUNK_OVERLAP:
+            raise ValueError(f"CHUNK_SIZE {config.CHUNK_SIZE} leaves only {body_size} words after the "
+                             f"{doc['university']} header; it must leave more than CHUNK_OVERLAP")
+        for number, body in enumerate(chunk_text(doc["text"], body_size, config.CHUNK_OVERLAP)):
+            chunks.append({
                 "id": f"{doc['source']}#{number}",
                 "source": doc["source"],
                 "chunk": number,
-                "text": text
-            }
-            chunks.append(chunk)
-    
+                "university": doc["university"],
+                "url": doc["url"],
+                "text": f"{header} {body}",
+            })
+
     return chunks
 
 
 # ---------------------------------------------------------------- embed
-def embed(texts):
-    """Turn texts into meaning-vectors: a numpy array with one row per text, dtype float32,
-    each row of length 1 (normalized), so a dot product of two rows is their cosine similarity.
-
-    texts: a list of str. Returns: np.ndarray of shape (len(texts), 384) for all-MiniLM-L6-v2.
-    """
+def embedder():
+    """The sentence-transformers model named in config.EMBEDDING_MODEL (loaded once)."""
     name = config.EMBEDDING_MODEL
     if name not in _embedders:
         from huggingface_hub.utils import logging as hf_logging
         hf_logging.set_verbosity_error()
         from sentence_transformers import SentenceTransformer
         _embedders[name] = SentenceTransformer(name)
-    
-    model = _embedders[name]
-    vectors = model.encode(texts, normalize_embeddings=True)
+    return _embedders[name]
+
+
+def embed(texts):
+    """Turn texts into meaning-vectors: a float32 numpy array, one normalized row per text,
+    so a dot product of two rows is their cosine similarity."""
+    vectors = embedder().encode(texts, normalize_embeddings=True)
     return np.asarray(vectors, dtype="float32")
 
 
-def similarity(text_a, text_b):
-    """Cosine similarity of two texts: about 1 = same meaning, about 0 = unrelated."""
-    a, b = embed([text_a, text_b])
-    return float(a @ b)
-
-
-def keyword_search(query, chunks, k=3):
-    """The old way, to compare: count the words a chunk shares with the query.
-    It has no idea that "quit" means "withdraw"."""
-    query_words = set(re.findall(r"\w+", query.lower()))
-    scored = []
-    for chunk in chunks:
-        shared = query_words & set(re.findall(r"\w+", chunk["text"].lower()))
-        scored.append({**chunk, "score": len(shared), "shared": sorted(shared)})
-    return sorted(scored, key=lambda hit: -hit["score"])[:k]
+def check_chunk_tokens(chunks, limit=None):
+    """Count each chunk's tokens with the embedding model's own tokenizer. The model ignores everything
+    after `limit` tokens (None = config.MAX_CHUNK_TOKENS), so a longer chunk is only partly searched.
+    Prints a report and returns the offenders: [(chunk id, tokens), ...]."""
+    limit = limit or config.MAX_CHUNK_TOKENS
+    tokenizer = embedder().tokenizer
+    counts = [(chunk["id"], len(tokenizer(chunk["text"])["input_ids"])) for chunk in chunks]
+    over = [(chunk_id, n) for chunk_id, n in counts if n > limit]
+    longest = max((n for _, n in counts), default=0)
+    print(f"Token check: {len(over)} of {len(chunks)} chunks over {limit} tokens (longest {longest})")
+    for chunk_id, n in over:
+        print(f"  WARNING {chunk_id}: {n} tokens")
+    return over
 
 
 # ---------------------------------------------------------------- index & search
-def numpy_search(query, chunks, vectors, k=3):
-    """Search by hand: compare the query with every chunk, sort, keep the top k.
-
-    chunks: the list from make_chunks(). vectors: embed([chunk["text"] for chunk in chunks]).
-    Returns: the k best chunks, best first, each a copy of the chunk dict plus "score" (a Python float):
-        [{**chunk, "score": 0.71}, ...]
-    """
-    query_vector = embed([query])[0]
-    scores = vectors @ query_vector
-    best = np.argsort(-scores)[:k]
-    return [{**chunks[i], "score": float(scores[i])} for i in best]
-
-
 class NumpyCollection:
-    """The same job as a Chroma collection, in plain numpy. Used only when chromadb is missing."""
+    """The same job as a Chroma collection, in plain numpy. Used only when chromadb is missing.
+    `where` supports {"key": value} and {"key": {"$in": [values]}}."""
 
     def add(self, ids, embeddings, documents, metadatas):
         self.ids, self.documents, self.metadatas = ids, documents, metadatas
@@ -207,15 +205,25 @@ class NumpyCollection:
     def count(self):
         return len(self.ids)
 
+    @staticmethod
+    def _matches(meta, where):
+        for key, wanted in (where or {}).items():
+            if isinstance(wanted, dict) and "$in" in wanted:
+                if meta.get(key) not in wanted["$in"]:
+                    return False
+            elif meta.get(key) != wanted:
+                return False
+        return True
+
     def query(self, query_embeddings, n_results, where=None):
-        rows = [i for i, meta in enumerate(self.metadatas)
-                if not where or all(meta.get(key) == value for key, value in where.items())]
+        rows = [i for i, meta in enumerate(self.metadatas) if self._matches(meta, where)]
         distances = 1 - self.vectors[rows] @ np.asarray(query_embeddings[0], dtype="float32")
-        best = [rows[i] for i in np.argsort(distances)[:n_results]]
+        order = np.argsort(distances)[:n_results]
+        best = [rows[i] for i in order]
         return {"ids": [[self.ids[i] for i in best]],
                 "documents": [[self.documents[i] for i in best]],
                 "metadatas": [[self.metadatas[i] for i in best]],
-                "distances": [sorted(distances)[:n_results]]}
+                "distances": [[float(distances[i]) for i in order]]}
 
 
 def new_collection():
@@ -234,12 +242,9 @@ def new_collection():
 
 
 def build_index(chunks):
-    """Embed every chunk and store it in a vector database (ChromaDB, or the numpy fallback).
+    """Embed every chunk, store it in a vector database, and check its token length.
 
-    chunks: the list from make_chunks().
-    Returns: a dict with exactly these keys (get_index() and search_docs() rely on them):
-        {"collection": <the collection>, "chunks": chunks, "vectors": <the embed() array>,
-         "settings": _settings()}
+    Returns: {"collection", "chunks", "vectors", "settings", "over_limit": [(id, tokens), ...]}
     """
     vectors = embed([chunk["text"] for chunk in chunks])
     collection = new_collection()
@@ -247,101 +252,70 @@ def build_index(chunks):
         ids=[chunk["id"] for chunk in chunks],
         embeddings=vectors.tolist(),
         documents=[chunk["text"] for chunk in chunks],
-        metadatas=[{"source": chunk["source"], "chunk": chunk["chunk"]} for chunk in chunks]
+        metadatas=[{"source": chunk["source"], "chunk": chunk["chunk"],
+                    "university": chunk["university"], "url": chunk["url"]} for chunk in chunks],
     )
-    print(f"Indexed {len(chunks)} chunks (CHUNK_SIZE={config.CHUNK_SIZE} words, "
-          f"CHUNK_OVERLAP={config.CHUNK_OVERLAP}, CHUNK_BY_SECTION={config.CHUNK_BY_SECTION})")
-    return {
-        "collection": collection,
-        "chunks": chunks,
-        "vectors": vectors,
-        "settings": _settings()
-    }
+    print(f"Indexed {len(chunks)} chunks (CHUNK_SIZE={config.CHUNK_SIZE} words incl. header, "
+          f"CHUNK_OVERLAP={config.CHUNK_OVERLAP})")
+    over = check_chunk_tokens(chunks)
+    return {"collection": collection, "chunks": chunks, "vectors": vectors,
+            "settings": _settings(), "over_limit": over}
 
 
-def search_docs(query, k=None, index=None):
+def university_filter(university):
+    """None -> no filter. 'ksu' -> {"university": {"$in": ["KSU", "GENERAL"]}}.
+    A prefix that is not in universities.csv raises ValueError."""
+    if university is None:
+        return None
+    prefix = university.strip().upper()
+    known = universities.load()
+    if prefix not in known:
+        raise ValueError(f"unknown university {university!r}; use one of: {', '.join(known)}")
+    return {"university": {"$in": [prefix, universities.GENERAL]}}
+
+
+def search_docs(query, k=None, index=None, university=None):
     """Find the k chunks closest in meaning to the query, best first.
 
     k: how many (None = config.TOP_K). index: the dict from build_index() (None = get_index()).
-    Returns: a list of dicts with exactly these keys, highest score first:
-        [{"id": "x.txt#3", "text": "...", "source": "x.txt", "chunk": 3, "score": 0.68}, ...]
-    "score" is a Python float, 1 - distance (higher = closer in meaning). "chunk" is an int.
+    university: a prefix from universities.csv; only that university's chunks and GENERAL ones count.
+    Returns: [{"id", "text", "source", "chunk", "university", "url", "score"}, ...], highest score first.
+    "score" is a Python float, 1 - distance (higher = closer in meaning). Fewer than k results can come
+    back when the filter leaves fewer chunks.
     """
     k = k or config.TOP_K
+    where = university_filter(university)  # before get_index(): a bad prefix fails fast
     index = index or get_index()
-    
+
     if index["settings"] != _settings():
         print("Warning: config settings changed since index was built (CHUNK_SIZE, CHUNK_OVERLAP, etc.)")
-    
-    found = index["collection"].query(
-        query_embeddings=embed([query]).tolist(),
-        n_results=min(k, index["collection"].count())
-    )
-    
+
+    collection = index["collection"]
+    query_args = {"query_embeddings": embed([query]).tolist(), "n_results": min(k, collection.count())}
+    if where:
+        query_args["where"] = where
+    found = collection.query(**query_args)
+
     results = []
     for chunk_id, text, meta, distance in zip(
-        found["ids"][0],
-        found["documents"][0],
-        found["metadatas"][0],
-        found["distances"][0]
+        found["ids"][0], found["documents"][0], found["metadatas"][0], found["distances"][0]
     ):
         results.append({
             "id": chunk_id,
             "text": text,
             "source": meta["source"],
             "chunk": int(meta["chunk"]),
-            "score": 1 - float(distance)
+            "university": meta["university"],
+            "url": meta["url"],
+            "score": 1 - float(distance),
         })
-    
+
     return results
-
-
-# ---------------------------------------------------------------- The fix: chunk by section
-HEADING = re.compile(r"^\s*(?:#{1,6}\s+(.+?)|=+\s*(.+?)\s*=+)\s*$")  # "## Refunds" or "== Refunds =="
-
-
-def split_sections(text):
-    """Split a text at its headings (lines that match HEADING, e.g. "## Refunds" or "== Refunds ==").
-
-    Returns: a list of (heading, body) tuples in order. heading is the heading text without the "#" or "="
-    marks, stripped; text before the first heading gets heading None. Sections whose body is empty or only
-    whitespace are left out.
-        split_sections("intro\n## A\nfirst\n## B\nsecond") -> [(None, "intro"), ("A", "first"), ("B", "second")]
-    """
-    sections = []
-    heading, lines = None, []
-    for line in text.splitlines():
-        match = HEADING.match(line)
-        if match:
-            sections.append((heading, "\n".join(lines)))
-            heading = (match.group(1) or match.group(2)).strip()
-            lines = []
-        else:
-            lines.append(line)
-    sections.append((heading, "\n".join(lines)))
-    return [(h, body) for h, body in sections if body.strip()]
-
-
-def chunk_by_section(doc):
-    """One chunk per section, each starting with its address (label), for CHUNK_BY_SECTION = True.
-
-    doc: one dict from load_documents().
-    Returns: a list of str (NOT dicts: make_chunks() adds the id, source and chunk number), e.g.
-        ["Ksu admission criteria > Admission requirements: The applicant must hold a high school ...", ...]
-    """
-    title = Path(doc["source"]).stem.replace("_", " ").capitalize()
-    pieces = []
-    for heading, body in split_sections(doc["text"]):
-        label = f"{title} > {heading}" if heading else title
-        for piece in chunk_text(body):
-            pieces.append(f"{label}: {piece}")
-    return pieces
 
 
 # ---------------------------------------------------------------- one shared index
 def _settings():
-    return (config.CHUNK_SIZE, config.CHUNK_OVERLAP, config.CHUNK_BY_SECTION,
-            config.EMBEDDING_MODEL, str(config.CORPUS_DIR))
+    return (config.CHUNK_SIZE, config.CHUNK_OVERLAP, config.EMBEDDING_MODEL, str(config.CORPUS_DIR))
 
 
 def build_store(documents=None):
@@ -352,8 +326,8 @@ def build_store(documents=None):
 
 def get_index(rebuild=False):
     """The index of the corpus in config.py: built the first time, then reused.
-    It is rebuilt automatically when you change CHUNK_SIZE, CHUNK_OVERLAP, CHUNK_BY_SECTION,
-    EMBEDDING_MODEL or CORPUS_DIR, and when you ask for it with rebuild=True."""
+    It is rebuilt automatically when you change CHUNK_SIZE, CHUNK_OVERLAP, EMBEDDING_MODEL or
+    CORPUS_DIR, and when you ask for it with rebuild=True."""
     global _index
     if rebuild or _index is None or _index["settings"] != _settings():
         _index = build_store()
@@ -364,6 +338,6 @@ def get_index(rebuild=False):
 get_store = get_index
 
 
-def search(store, query, k=None):
+def search(store, query, k=None, university=None):
     """search_docs() on a given index."""
-    return search_docs(query, k, index=store)
+    return search_docs(query, k, index=store, university=university)

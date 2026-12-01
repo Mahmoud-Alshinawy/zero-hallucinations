@@ -56,16 +56,18 @@ MAX_OUTPUT_TOKENS = 800      # longest reply we accept (models that "think" firs
 import os
 CORPUS_DIR = ROOT / os.environ.get("CORPUS_DIR", "data/saudi_admissions")
 
-# Small (90 MB) and fast, English only. It reads at most 256 tokens per chunk (about 130 words of our
-# documents); the rest of a longer chunk is not searched.
-# For Arabic documents use "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2" (470 MB).
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+UNIVERSITIES_FILE = ROOT / "data" / "universities.csv"   # prefix,name_en,name_ar,aliases
+SOURCES_FILE = ROOT / "data" / "sources.csv"             # file,university,url,notes
 
-CHUNK_SIZE = 120             # words per chunk (about one paragraph)
-CHUNK_OVERLAP = 20           # words shared by two neighbouring chunks
-CHUNK_BY_SECTION = False     # True = one chunk per section, labelled with its heading
-TOP_K = 3                    # how many chunks one search returns
-MIN_SCORE = 0.55             # if no chunk scores this high, answer "I don't know"
+# Multilingual (Arabic + English), 470 MB. It reads at most 128 tokens per chunk: rag.py warns about
+# any chunk that is longer (the rest of it would not be searched).
+EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+MAX_CHUNK_TOKENS = 128
+
+CHUNK_SIZE = 50              # words per chunk, INCLUDING the "<university> admission:" header
+CHUNK_OVERLAP = 10           # words shared by two neighbouring chunks
+TOP_K = 4                    # how many chunks one search returns
+MIN_SCORE = 0.30             # if no chunk scores this high, answer "I don't know" (must be re-tuned)
 
 # ------------------------------------------------------------
 # 3. The agent
