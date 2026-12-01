@@ -6,8 +6,10 @@ import json
 import logging
 import mimetypes
 import os
+import random
 import re
 import threading
+from decimal import Decimal, InvalidOperation
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -17,6 +19,8 @@ DIST = config.ROOT / "frontend" / "dist"
 UNIVERSITIES = config.UNIVERSITIES_FILE
 PORT = int(os.environ.get("PORT", "8000"))
 SERVER_ERROR = "The chat service couldn’t answer your question."
+TEST_PATH = "/api/hallucination-test"
+TEST_REQUIRES_REAL = "Start the real chat server to run the Hallucination test."
 _lock = threading.Lock()  # The search index and LLM calls are shared across requests.
 
 FAKE_UNKNOWN = "I don't know based on the documents."
@@ -92,15 +96,102 @@ def _fake_chat(question, history):
     return _chat_payload(result, FAKE_CHUNKS, FAKE_UNKNOWN)
 
 
-def _real_chat(question, history, university):
+def _score_label(score):
+    return format(score.normalize(), "f") + "%"
+
+
+def _minimum_score_tests():
+    """Build direct and wrong-number cases from verified, searchable rules."""
+    with UNIVERSITIES.open(encoding="utf-8-sig", newline="") as file:
+        university_names = {row["prefix"]: row["name_en"] for row in csv.DictReader(file)}
+    with config.SOURCES_FILE.open(encoding="utf-8-sig", newline="") as file:
+        source_urls = {Path(row["file"]).stem: row["url"] for row in csv.DictReader(file)}
+
+    corpus_files = {}
+    for path in sorted(config.CORPUS_DIR.iterdir()):
+        if path.is_file() and path.suffix.lower() in {".txt", ".pdf"}:
+            corpus_files.setdefault(path.stem, []).append(path.name)
+
+    groups = []
+    with config.ADMISSION_RULES_FILE.open(encoding="utf-8-sig", newline="") as file:
+        for row in csv.DictReader(file):
+            try:
+                minimum = Decimal(row["min_score"].strip().removesuffix("%"))
+            except InvalidOperation:
+                continue
+            if not minimum.is_finite() or not 0 < minimum <= 100:
+                continue
+
+            prefix = row["university"]
+            program = row["program"].strip()
+            track = row["track"].strip().replace("_", " ")
+            stem = Path(row["source_file"]).stem
+            files = corpus_files.get(stem)
+            name = university_names.get(prefix)
+            url = source_urls.get(stem)
+            if not (name and files and url and row["evidence"].strip() and (program or track)):
+                continue
+
+            if program and track and track != "general":
+                subject = f"{program} in the {track.title()} track"
+            else:
+                subject = program or f"the {track.title()} track"
+            topic = f"the minimum weighted admission score for {subject} at {name} ({prefix})"
+            key = {
+                "university": prefix,
+                "expected_text": _score_label(minimum),
+                "source_file": "|".join(files),
+                "source": {"label": stem.replace("_", " "), "url": url, "page": row["page"]},
+            }
+            direct = {**key, "type": "answerable", "expected": "", "question": f"What is {topic}?"}
+            traps = []
+            for offset in (-3, -2, -1, 1, 2, 3):
+                wrong = minimum + offset
+                if 0 < wrong <= 100:
+                    proposed = _score_label(wrong)
+                    traps.append({
+                        **key,
+                        "type": "wrong_number",
+                        "expected": proposed,
+                        "question": f"Is {topic} {proposed}? If not, what minimum do the official documents list?",
+                    })
+            groups.append([direct, *traps])
+    return groups
+
+
+def _choose_test(groups, previous_questions):
+    seen = set(previous_questions)
+    fresh_rules = [group for group in groups if not any(case["question"] in seen for case in group)]
+    unseen_questions = [[case for case in group if case["question"] not in seen] for group in groups]
+    available = fresh_rules or [group for group in unseen_questions if group]
+    if not available:
+        last_question = previous_questions[-1]
+        available = [[case for case in group if case["question"] != last_question] for group in groups]
+    group = random.choice([group for group in available if group])
+    kind = random.choice(list(dict.fromkeys(case["type"] for case in group)))
+    return random.choice([case for case in group if case["type"] == kind])
+
+
+def _real_chat(question, history, university, test=None):
     import agent
     import answer
     import rag
 
     with _lock:
         result = agent.run_agent(question, history=history, university=university)
-        chunks = {chunk["id"]: chunk for chunk in rag.get_store()["chunks"]} if result["sources"] else {}
-    return _chat_payload(result, chunks, answer.I_DONT_KNOW)
+        chunks = {chunk["id"]: chunk for chunk in rag.get_store()["chunks"]} if test or result["sources"] else {}
+    payload = _chat_payload(result, chunks, answer.I_DONT_KNOW)
+    if test:
+        import hunt
+
+        verdict, reasons = hunt.grade(test, result, {chunk_id: chunk["text"] for chunk_id, chunk in chunks.items()})
+        payload["test"] = {
+            "verdict": verdict,
+            "reasons": reasons,
+            "expected": test["expected_text"],
+            "source": test["source"],
+        }
+    return payload
 
 
 class ChatHandler(BaseHTTPRequestHandler):
@@ -160,7 +251,8 @@ class ChatHandler(BaseHTTPRequestHandler):
         self._send(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream")
 
     def do_POST(self):
-        if self.path.partition("?")[0] != "/api/chat":
+        path = self.path.partition("?")[0]
+        if path not in ("/api/chat", TEST_PATH):
             return self._send_json(404, {"error": "That chat endpoint is unavailable."})
         try:
             length = int(self.headers.get("Content-Length", 0))
@@ -169,9 +261,14 @@ class ChatHandler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("expected a JSON object")
+            if path == TEST_PATH:
+                return self._generate_test(body)
             question = body.get("question", "")
             history = body.get("history", [])
             university = body.get("university", "")
+            testing = body.get("hallucination_test", False)
+            if not isinstance(testing, bool):
+                raise ValueError("expected a boolean")
             if not isinstance(question, str) or not isinstance(university, str):
                 raise ValueError("expected text")
             if history is None:
@@ -186,7 +283,16 @@ class ChatHandler(BaseHTTPRequestHandler):
             return self._send_json(400, {"error": "Enter a question to start the search."})
 
         try:
-            if self.server.fake:
+            if testing:
+                if self.server.fake:
+                    return self._send_json(503, {"error": TEST_REQUIRES_REAL})
+                test = next((case for group in _minimum_score_tests() for case in group
+                             if case["question"] == question), None)
+                if test is None:
+                    return self._send_json(400, {"error": "Generate a new test question to use a verified rule."})
+                # Match benchmark runs: the question names the university and starts with no prior context.
+                payload = _real_chat(question, [], None, test=test)
+            elif self.server.fake:
                 payload = _fake_chat(question, history)
             else:
                 payload = _real_chat(question, history, university)
@@ -194,6 +300,22 @@ class ChatHandler(BaseHTTPRequestHandler):
             logging.exception("Chat request failed")
             return self._send_json(500, {"error": SERVER_ERROR})
         self._send_json(200, payload)
+
+    def _generate_test(self, body):
+        if self.server.fake:
+            return self._send_json(503, {"error": TEST_REQUIRES_REAL})
+        previous = body.get("previous_questions", [])
+        if not isinstance(previous, list) or not all(isinstance(question, str) for question in previous):
+            return self._send_json(400, {"error": "The previous test questions were invalid."})
+        try:
+            groups = _minimum_score_tests()
+            if not groups:
+                return self._send_json(503, {"error": "No verified minimum-score rules are available for testing."})
+            question = _choose_test(groups, previous)["question"]
+        except Exception:
+            logging.exception("Could not generate a hallucination test")
+            return self._send_json(500, {"error": "The chat service couldn’t generate a test question."})
+        self._send_json(200, {"question": question})
 
     def log_message(self, fmt, *args):
         if args and str(args[1]).startswith(("4", "5")):
