@@ -379,3 +379,24 @@ KFU,weight_qudurat_page_11_formula_1,20%,KFU_admission_conditions_1442.pdf,11,"3
 KFU,weight_tahsili_page_11_formula_1,30%,KFU_admission_conditions_1442.pdf,11,"3-يكون حساب المعادلة الموزونة كالتالي: 50%  من المعدل التـراكمي للشهادة الثانوية العامة + 20%  من درجة اختبار 
 القدرات + 30% .من درجة الاختبار التحصيلي",1442/1443 AH; شروط القبول في كلية الدراسات التطبيقية وخدمة المجتمع (برنامج عام ):
 KFU,minimum_weighted_score_page_11_1,60%,KFU_admission_conditions_1442.pdf,11,4-أن تحصل الطالبة على نسبة موزونة 60%  وأعلى للدخول في المفاضلة على القبول.,1442/1443 AH; شروط القبول في كلية الدراسات التطبيقية وخدمة المجتمع (برنامج عام ):
+UHB,weight_health_school,30%,UHB_admission_criteria_1445.txt,5,المسار الصحي	طلاب وطالبات	علمي	30%	30%	40%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_health_qudurat,30%,UHB_admission_criteria_1445.txt,5,المسار الصحي	طلاب وطالبات	علمي	30%	30%	40%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_health_tahsili,40%,UHB_admission_criteria_1445.txt,5,المسار الصحي	طلاب وطالبات	علمي	30%	30%	40%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_engineering_school,30%,UHB_admission_criteria_1445.txt,6,المسار الهندسي	طلاب وطالبات	علمي	30%	30%	40%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_engineering_qudurat,30%,UHB_admission_criteria_1445.txt,6,المسار الهندسي	طلاب وطالبات	علمي	30%	30%	40%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_engineering_tahsili,40%,UHB_admission_criteria_1445.txt,6,المسار الهندسي	طلاب وطالبات	علمي	30%	30%	40%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_humanities_men_school,50%,UHB_admission_criteria_1445.txt,7,المسار الإنساني	طلاب	أدبي وعلمي	50%	50%	------,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_humanities_men_qudurat,50%,UHB_admission_criteria_1445.txt,7,المسار الإنساني	طلاب	أدبي وعلمي	50%	50%	------,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_humanities_women_school,40%,UHB_admission_criteria_1445.txt,8,طالبات	أدبي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_humanities_women_qudurat,30%,UHB_admission_criteria_1445.txt,8,طالبات	أدبي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_humanities_women_tahsili,30%,UHB_admission_criteria_1445.txt,8,طالبات	أدبي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_business_men_school,50%,UHB_admission_criteria_1445.txt,9,كلية إدارة الأعمال	طلاب	أدبي وعلمي	50%	50%	-,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_business_men_qudurat,50%,UHB_admission_criteria_1445.txt,9,كلية إدارة الأعمال	طلاب	أدبي وعلمي	50%	50%	-,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_business_women_school,40%,UHB_admission_criteria_1445.txt,10,طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_business_women_qudurat,30%,UHB_admission_criteria_1445.txt,10,طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_business_women_tahsili,30%,UHB_admission_criteria_1445.txt,10,طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_diploma_men_school,50%,UHB_admission_criteria_1445.txt,11,برامج الدبلومات	طلاب	أدبي وعلمي	50%	50%	-,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_diploma_men_qudurat,50%,UHB_admission_criteria_1445.txt,11,برامج الدبلومات	طلاب	أدبي وعلمي	50%	50%	-,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_diploma_women_school,40%,UHB_admission_criteria_1445.txt,12,	طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_diploma_women_qudurat,30%,UHB_admission_criteria_1445.txt,12,	طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
+UHB,weight_diploma_women_tahsili,30%,UHB_admission_criteria_1445.txt,12,	طالبات	أدبي وعلمي	40%	30%	30%,Legacy portal FAQ; see accompanying 1445 guide.
