@@ -8,6 +8,9 @@ Raw files: data/saudi_admissions_raw/ (never indexed). One .txt per raw file goe
 The first line of every output is "Source: <url>", with the url taken from data/sources.csv.
 Cleaning: drop Arabic tatweel and diacritics (letters are NOT folded), space between Arabic and
 Latin letters or digits, U+FFFD -> apostrophe, collapse runs of spaces (line breaks are kept).
+Layout junk removed: lines of 4+ words repeated on at least half of a PDF's pages (page headers/footers),
+bare 1-2 digit lines (page numbers, list markers; "530" or "4.0" stay), lines of only "?"/"؟", and kerning
+splits after T/V/W/Y ("Y our" -> "Your", "To p" -> "Top").
 Only pages that contain "/gid" or are empty are dropped; the rest are reported, never silently changed.
 """
 import argparse
@@ -32,6 +35,14 @@ CHECK_MARKS = "✓✔✗✘"
 LOW_LETTERS = 0.5        # warn when letters are under half of a page's non-space characters
 SHORT_LINE_WORDS = 3     # a "very short" line has this many words or fewer
 SHORT_LINES_WARN = 0.75  # warn (never flag) when more than this share of lines are very short
+REPEAT_SHARE = 0.5       # a line on at least this share of pages is a page header/footer...
+REPEAT_MIN_WORDS = 4     # ...if it has this many words (so "30%" or "Qudurat" are never dropped)
+REPEAT_MIN_PAGES = 4     # only for documents with this many pages
+PAGE_NUMBER = re.compile(r"\d{1,2}")
+ONLY_QUESTION_MARKS = re.compile(r"[?؟]+")
+# kerning splits happen after T, V, W, Y (wide letters), so "grade B and" never becomes "Band"
+KERNING_ONE = re.compile(r"\b([TVWY]) ([a-z]+)\b")             # "Y our" -> "Your"
+KERNING_TWO = re.compile(r"\b([TVWY][a-z]) ([b-z])(?=\s|$)")   # "To p" -> "Top" (never "Or b-")
 
 
 def load_sources(path=None):
@@ -63,6 +74,27 @@ def clean(text):
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def repeated_lines(pages):
+    """Lines that repeat on most pages: page headers and footers."""
+    if len(pages) < REPEAT_MIN_PAGES:
+        return set()
+    seen = {}
+    for page in pages:
+        for line in {line for line in page.splitlines() if len(line.split()) >= REPEAT_MIN_WORDS}:
+            seen[line] = seen.get(line, 0) + 1
+    return {line for line, n in seen.items() if n >= REPEAT_SHARE * len(pages)}
+
+
+def drop_layout_junk(page, repeated):
+    """Remove page headers/footers, page numbers, lone question marks; rejoin kerning splits."""
+    lines = []
+    for line in page.splitlines():
+        if line in repeated or PAGE_NUMBER.fullmatch(line) or ONLY_QUESTION_MARKS.fullmatch(line):
+            continue
+        lines.append(KERNING_TWO.sub(r"\1\2", KERNING_ONE.sub(r"\1\2", line)))
+    return "\n".join(lines)
+
+
 def drop_page(text):
     """Only junk extraction ("/gid" glyph codes) and empty pages are dropped."""
     return "/gid" in text or not text.strip()
@@ -92,11 +124,15 @@ def prepare(path, url, out_dir, force, known):
     if old_url and old_url != url:
         notes.append(f"WARNING old Source line {old_url} differs from sources.csv (sources.csv wins)")
     kept, dropped = [], []
+    cleaned = {number: clean(page) for number, page in enumerate(pages, start=1) if not drop_page(page)}
+    repeated = repeated_lines(list(cleaned.values()))
+    for line in sorted(repeated):
+        notes.append(f"dropped repeated line {line!r}")
     for number, page in enumerate(pages, start=1):
-        if drop_page(page):
+        if number not in cleaned:
             dropped.append(number)
             continue
-        page = clean(page)
+        page = drop_layout_junk(cleaned[number], repeated)
         if letter_share(page) < LOW_LETTERS:
             notes.append(f"WARNING page {number} has few letters ({letter_share(page):.0%})")
         kept.append(page)
