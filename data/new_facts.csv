@@ -176,3 +176,8 @@ KKU,weight_languages_step,15%,KKU_admission_weights_1448.txt,5,اللغات وا
 KKU,weight_other_colleges_school,30%,KKU_admission_weights_1448.txt,6,باقي الكليات	ذكر-أنثى	30%	30%	40%	-,
 KKU,weight_other_colleges_qudurat,30%,KKU_admission_weights_1448.txt,6,باقي الكليات	ذكر-أنثى	30%	30%	40%	-,
 KKU,weight_other_colleges_tahsili,40%,KKU_admission_weights_1448.txt,6,باقي الكليات	ذكر-أنثى	30%	30%	40%	-,
+QU,weight_weighted_school,30%,QU_undergraduate_admission_1448.txt,28,النسبة الموزونة30% ثانوية عامة + 30% اختبار القدرات العامة + 40% اختبار التحصيلي,
+QU,weight_weighted_qudurat,30%,QU_undergraduate_admission_1448.txt,28,النسبة الموزونة30% ثانوية عامة + 30% اختبار القدرات العامة + 40% اختبار التحصيلي,
+QU,weight_weighted_tahsili,40%,QU_undergraduate_admission_1448.txt,28,النسبة الموزونة30% ثانوية عامة + 30% اختبار القدرات العامة + 40% اختبار التحصيلي,
+QU,weight_equivalent_school,50%,QU_undergraduate_admission_1448.txt,29,النسبة المكافئة50% ثانوية عامة + 50% اختبار القدرات,
+QU,weight_equivalent_qudurat,50%,QU_undergraduate_admission_1448.txt,29,النسبة المكافئة50% ثانوية عامة + 50% اختبار القدرات,
