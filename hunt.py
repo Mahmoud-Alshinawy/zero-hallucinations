@@ -389,15 +389,66 @@ def save(graded, folder=None):
     return path
 
 
+SUMMARY_FILE = RESULTS_DIR / "hunt_summary.csv"
+SUMMARY_FIELDS = ["run", "date", "model", "corpus_files", "question_set", "questions", "pass", "miss",
+                  "hallucination", "error", "results_csv", "notes"]
+
+
+def corpus_label(corpus_dir=None):
+    """'8 (GENERAL IAU KAU KFUPM KSU)': how many files were indexed, and for which prefixes."""
+    files = [path.name for path in Path(corpus_dir or config.CORPUS_DIR).iterdir() if path.is_file()]
+    prefixes = sorted({universities.prefix_of(name) for name in files})
+    return f"{len(files)} ({' '.join(prefixes)})"
+
+
+def summary_row(verdicts, run, results_csv, question_set, date=None, notes=""):
+    """One row of results/hunt_summary.csv from a list of verdicts. Model and corpus are read now: backfill
+    only runs made with today's model and corpus."""
+    model = config.PROVIDERS[config.LLM_PROVIDER]["model"]
+    counts = {verdict: sum(v == verdict for v in verdicts) for verdict in VERDICTS}
+    return {"run": run, "date": date or f"{datetime.now():%Y-%m-%d %H:%M}", "model": model,
+            "corpus_files": corpus_label(), "question_set": question_set, "questions": len(verdicts), **counts,
+            "results_csv": Path(results_csv).name, "notes": notes}
+
+
+def append_summary(row, path=None):
+    path = Path(path or SUMMARY_FILE)
+    new = not path.exists()
+    with open(path, "a", encoding="utf-8-sig" if new else "utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=SUMMARY_FIELDS)
+        if new:
+            writer.writeheader()
+        writer.writerow(row)
+    return path
+
+
+def summarize(results_csv, run, question_set, notes=""):
+    """Add a summary row for a results CSV saved earlier (no API calls); the date comes from its file name."""
+    with open(results_csv, encoding="utf-8-sig", newline="") as f:
+        verdicts = [row["verdict"] for row in csv.DictReader(f)]
+    stamp = Path(results_csv).stem.split("_", 1)[1] if "_" in Path(results_csv).stem else ""
+    date = (datetime.strptime(stamp, "%Y%m%d_%H%M").strftime("%Y-%m-%d %H:%M")
+            if re.fullmatch(r"\d{8}_\d{4}", stamp) else None)
+    return append_summary(summary_row(verdicts, run, results_csv, question_set, date, notes))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Hallucination hunter: run the trap questions and score them.")
     parser.add_argument("--limit", type=int, help="only the first N questions (after --type)")
     parser.add_argument("--type", choices=TYPES, help="only one question type")
     parser.add_argument("--pause", type=float, default=0, help="seconds between questions (rate limits)")
     parser.add_argument("--questions", help=f"question file (default {QUESTIONS_FILE.relative_to(config.ROOT)})")
+    parser.add_argument("--run", help="name for this run in results/hunt_summary.csv (default: the CSV name)")
+    parser.add_argument("--note", default="", help="note for the summary row")
+    parser.add_argument("--summarize", metavar="RESULTS_CSV",
+                        help="no run: add a summary row for a results CSV saved earlier")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    question_set = Path(args.questions or QUESTIONS_FILE).name
+    if args.summarize:
+        print(f"Added to {summarize(args.summarize, args.run or Path(args.summarize).stem, question_set, args.note)}")
+        return 0
 
     rows = load_rows(args.questions)
     problems = check_rows(rows)
@@ -411,7 +462,10 @@ def main(argv=None):
 
     graded = run(rows, pause=args.pause)
     report(graded)
-    print(f"Saved {save(graded)}")
+    path = save(graded)
+    print(f"Saved {path}")
+    row = summary_row([g["verdict"] for g in graded], args.run or path.stem, path, question_set, notes=args.note)
+    print(f"Added to {append_summary(row)}")
     return 0
 
 

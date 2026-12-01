@@ -300,6 +300,34 @@ def check_empty_reply():
         llm.get_client, llm.time.sleep, config.LLM_MAX_RETRIES = original_client, original_sleep, original_retries
 
 
+def check_search_merge():
+    """search_docs also searches the user's own question and interleaves both hit lists (no API: the
+    embeddings are local)."""
+    def hits(*ids):
+        return [{"id": i, "score": 0.9 - n / 100} for n, i in enumerate(ids)]
+
+    merged = tools.merge_hits(hits("a1", "a2", "a3", "a4"), hits("q1", "a2", "q3", "q4"), k=4)
+    check("merge: interleaved agent/question, duplicates skipped", [h["id"] for h in merged] == ["a1", "q1", "a2", "a3"],
+          [h["id"] for h in merged])
+    strong = [{"id": f"q{n}", "score": 0.99} for n in range(4)]
+    merged = tools.merge_hits(hits("a1", "a2"), strong, k=4)
+    check("merge: both sides keep seats even when the question scores higher",
+          [h["id"] for h in merged] == ["a1", "q0", "a2", "q1"], [h["id"] for h in merged])
+    check("merge: one list alone", [h["id"] for h in tools.merge_hits(hits("a1", "a2"), k=4)] == ["a1", "a2"])
+
+    question = "هل تُحتسب درجة اختبار STEP في النسبة الموزونة لجامعة الملك عبدالعزيز؟"
+    best = [hit for hit in rag.search(rag.get_store(), question, university="KAU") if hit["score"] >= config.MIN_SCORE]
+    output = tools.search_docs("STEP", "KAU", user_question=question)
+    check("search_docs: the question's top KAU hit is in a keyword search's output",
+          bool(best) and f"[{best[0]['id']}]" in output, best[0]["id"] if best else "no hit for the question")
+
+    chat = fake_chat([{"tool": "search_docs", "args": {"query": "STEP"}}, {"answer": "x"}])
+    agent.run_agent(question, university="KAU", chat=chat)
+    check("agent: the user's question is searched with the model's keyword", bool(best) and f"[{best[0]['id']}]" in chat.seen[1])
+    check("model cannot send user_question itself",
+          tools.validate_call({"tool": "search_docs", "args": {"query": "x", "user_question": "y"}}) is not None)
+
+
 def check_unclassified_program():
     """Taibah sets medical 95% / health 85% / other 70% but never lists which program is which: a program
     query must get all three minimums and a note, never one silent fallback. Uses the pending rules
@@ -387,6 +415,7 @@ def main():
     check_empty_reply()
     check_402()
     check_unclassified_program()
+    check_search_merge()
     print(f"{'ALL PASSED' if not failures else 'FAILED: ' + ', '.join(failures)}")
     return 1 if failures else 0
 
