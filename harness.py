@@ -69,12 +69,12 @@ BLOCKED_FILES = {".env", ".env.local"}
 
 # RAG-specific policy: the corpus and the evaluation set are read-only. The model may
 # read them, but it may not change the data to make a check pass.
-READ_ONLY_PATHS = ("data", "eval/questions.json")
+READ_ONLY_PATHS = ("data", "eval")
 
 # The checks the model may run. run_check() returns a compact summary, so a failing run
 # does not flood the context window. ("python" here becomes sys.executable.)
 CHECKS = {
-    "eval": ["python", "eval_runner.py"],
+    "eval": ["python", "scripts/check_hunt.py"],
     "search": ["python", "scripts/check_search.py"],
     "agent": ["python", "scripts/check_agent.py"],
 }
@@ -108,7 +108,7 @@ Work like an engineer:
 4. Repeat until the check passes, then stop and summarize.
 
 Rules:
-- Never edit data/ or eval/questions.json: the harness makes them read-only. Never edit tests to make a check pass.
+- Never edit data/ or eval/: the harness makes them read-only. Never edit tests to make a check pass.
 - Never weaken the citation or "I don't know" rules.
 - Keep the code plain Python; do not add a framework.
 - Stay inside {root}. Never read or write outside it.
@@ -307,12 +307,12 @@ TOOLS = {
     },
     "run_command": {
         "function": run_command,
-        "description": "Run an allowlisted program in the project root, e.g. python eval_runner.py.",
+        "description": "Run an allowlisted program in the project root, e.g. python scripts/check_search.py.",
         "args": {"argv": list},
     },
     "run_check": {
         "function": run_check,
-        "description": "Run a check: 'eval' (the question set), 'search' (index + filter) or 'agent' (tools + guardrail). Run the check the request names, after every edit.",
+        "description": "Run a check: 'eval' (the hallucination hunter's grader, no API calls), 'search' (index + filter) or 'agent' (tools + guardrail). Run the check the request names, after every edit.",
         "args": {"name": str},
     },
     "ask_rag": {

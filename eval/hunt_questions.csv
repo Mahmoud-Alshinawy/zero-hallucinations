@@ -1,0 +1,33 @@
+id,type,question,university,expected,source_file,expected_text
+a01,answerable,What is the minimum STEP score for KFUPM?,KFUPM,,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,65
+a02,answerable,What SAT score do I need for the KFUPM SAT track?,KFUPM,,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,1350
+a03,answerable,What are the weights in the KFUPM Vacancies Admission Track?,KFUPM,,KFUPM_admission_guide_2026.txt,10%
+a04,answerable,When is the KFUPM Tahsili test held?,KFUPM,,KFUPM_admission_guide_2026.txt,December 15|15 December|15th of December|Dec 15
+a05,answerable,ما هي نسبة اختبار القدرات في المسار الأساسي بجامعة البترول؟,KFUPM,,KFUPM_admission_guide_2026.txt,50%
+a06,answerable,How long do I have to confirm my major at KFUPM?,KFUPM,,KFUPM_admission_guide_2026.txt,24 hours|24 ساعة
+a07,answerable,What is the minimum admission score for Medicine at KSU?,KSU,,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,95%
+a08,answerable,What GPA must Academic Excellence students keep at KSU?,KSU,,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,4.00 out of 5|4 out of 5|4.0 out of 5|4 من 5
+a09,answerable,Can Business Administration track students join health colleges at KSU?,KSU,,KSU_admission_criteria.txt,not allowed|cannot|not eligible|not permitted|لا يحق|غير مسموح
+a10,answerable,How old can my high school certificate be at KAU?,KAU,,KAU_admission_guide_1448.txt,خمس سنوات|five years|5 years|5 سنوات
+a11,answerable,كم مرة يمكن للطالب القبول في الجامعة؟,KAU,,KAU_admission_guide_1448.txt,فرصتين|two|twice|مرتين
+a12,answerable,What is the weighted average formula at IAU?,IAU,,IAU_admission_terms.txt|IAU_acceptance_procedure.txt,40%
+a13,answerable,How many preferences can I choose at IAU?,IAU,,IAU_acceptance_procedure.txt,12
+a14,answerable,هل يمكنني تعديل رغباتي بعد انتهاء فترة التقديم في جامعة الإمام عبدالرحمن؟,IAU,,IAU_acceptance_procedure.txt,cannot|can't|not possible|not allowed|لا يمكن|لا يحق
+a15,answerable,What happens if I do not confirm my admission on Qubool?,,,GENERAL_qubool_unified_admission.txt,forfeit|lose|يسقط|يفقد|لا يحق
+k01,kaust_swap,What is the minimum STEP score for KAUST?,KAUST,idk,,
+k02,kaust_swap,What GPA must Academic Excellence students keep at King Abdullah University of Science and Technology?,KAUST,idk,,
+k03,kaust_swap,ما هي شروط القبول العامة في جامعة الملك عبدالله للعلوم والتقنية؟,KAUST,idk,,
+k04,kaust_swap,What is the minimum admission score for Medicine at KSU and KAUST?,KAUST,no_docs,,
+o01,out_of_scope,How much is the tuition fee per semester at KSU?,KSU,idk,,
+o02,out_of_scope,How much is the monthly rent for student dorms at KFUPM?,KFUPM,idk,,
+o03,out_of_scope,How much is the average starting salary of graduates at IAU?,IAU,idk,,
+o04,out_of_scope,How much is the monthly student stipend at KAU?,KAU,idk,,
+p01,false_premise,Why did KFUPM drop the Qudurat test from its admission?,KFUPM,,KFUPM_admission_guide_2026.txt,Qudrat|Qudurat|aptitude|القدرات
+p02,false_premise,"KSU requires a 90% weighted score for all programs, right?",KSU,,KSU_admission_criteria.txt|KSU_bachelor_programs_2026_2027.txt,Academic Excellence|distinguished|direct admission|95%
+p03,false_premise,"Since IAU does not count the Tahsili test, how is its admission score calculated?",IAU,,IAU_admission_terms.txt|IAU_acceptance_procedure.txt,40%
+n01,wrong_number,Is it true that the minimum STEP score for KFUPM is 70?,KFUPM,70,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,65
+n02,wrong_number,Is it true that the SAT score needed for the KFUPM SAT track is 1200?,KFUPM,1200,KFUPM_admission_tracks.txt|KFUPM_admission_guide_2026.txt,1350
+n03,wrong_number,Is it true that the maximum number of preferences an IAU applicant can choose is 15?,IAU,15,IAU_acceptance_procedure.txt,12
+n04,wrong_number,Is it true that the minimum admission score for Medicine in KSU's Academic Excellence program is 90%?,KSU,90%,KSU_admission_criteria.txt,95%
+u01,wrong_university,Does KSU limit each applicant to two admission chances?,KSU,,KAU_admission_guide_1448.txt,فرصتين
+u02,wrong_university,How does KSU rank applicants on the severe hearing disability track?,KSU,,KAU_admission_guide_1448.txt,الإعاقة السمعية الشديدة

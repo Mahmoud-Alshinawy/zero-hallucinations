@@ -170,7 +170,8 @@ def run_agent(question, history=None, university=None, chat=None):
         searches it (plus GENERAL), and the guardrail refuses when it has no documents.
     chat: the LLM, chat(messages, log) -> reply text (None = llm.chat_with_retries). Tests pass a fake.
     Returns a dict with "answer", "sources" (cited chunk ids), "source_urls" ({chunk id: url}),
-    "tools_used", "steps", "stopped", "seconds", "history".
+    "tools_used", "tool_outputs" ([{"tool", "output"}] in call order: the hunter checks numbers against
+    them), "steps", "stopped", "seconds", "history".
     """
     history = history or []
     recent_history = history[-2 * config.MAX_HISTORY_TURNS:]
@@ -179,7 +180,7 @@ def run_agent(question, history=None, university=None, chat=None):
     if refusal:
         log_event("guardrail", question=question, university=university, answer=refusal)
         return {"question": question, "answer": refusal, "sources": [], "source_urls": {}, "steps": 0,
-                "tools_used": [], "stopped": "guardrail", "seconds": 0,
+                "tools_used": [], "tool_outputs": [], "stopped": "guardrail", "seconds": 0,
                 "history": history + [{"role": "user", "content": question},
                                       {"role": "assistant",
                                        "content": json.dumps({"answer": refusal}, ensure_ascii=False)}]}
@@ -207,6 +208,11 @@ def run_agent(question, history=None, university=None, chat=None):
             action = {**action, "args": {**action.get("args", {}), "university": prefix}}
         return tools.run_tool(action)
 
+    tool_outputs = []
+
+    def record_tool(action, output, step, result):
+        tool_outputs.append({"tool": action["tool"], "output": str(output)})
+
     result = run_conversation(
         question,
         system_prompt=system_prompt(prefix),
@@ -219,9 +225,11 @@ def run_agent(question, history=None, university=None, chat=None):
         log_event=log_event,
         should_stop=should_stop,
         answer_guard=answer_guard,
+        on_tool=record_tool,
         history_for_result=history,
         unfinished_answer=unfinished_answer,
     )
+    result["tool_outputs"] = tool_outputs
     # Only real chunk ids count as sources. Without a search there is nothing to cite, so the index is not needed.
     searched = CITING_TOOLS & set(result["tools_used"])
     chunks = {chunk["id"]: chunk for chunk in rag.get_store()["chunks"]} if searched else {}
