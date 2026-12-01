@@ -1,261 +1,238 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, MotionConfig } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 
-// All the text on the page, in one place.
-const t = {
-  welcomeTo: "Welcome to",
-  appName: "Zero Hallucinations",
-  intro: "Ask about admission to Saudi universities. Answers come only from official admission documents, with sources.",
-  placeholder: "Ask about admission...",
-  sources: "Sources",
-  send: "Send",
-  error: "Error: ",
-  searching: "Searching the documents",
-};
-
+const TITLE = "Zero Hallucinations: Saudi university admission assistant";
 const SUGGESTIONS = [
-  "How many hours is one credit?",
-  "What counts as academic dishonesty?",
-  "When does the add/drop period end?",
+  "How does King Saud University calculate the weighted score for direct admission?",
+  "هل تُحتسب درجة اختبار STEP في النسبة الموزونة لجامعة الملك عبدالعزيز؟",
+  "Do King Saud University and Imam Abdulrahman Bin Faisal University use the same admission score weights?",
 ];
+const RETRYABLE_STOPS = new Set(["timeout", "llm_error", "max_steps"]);
+const CHAT_ERROR = "The chat service couldn’t answer your question.";
+const STORAGE_KEY = "admission-chat";
+const PERCENTAGE = /([0-9٠-٩۰-۹]+(?:[.,٫][0-9٠-٩۰-۹]+)?[ \u00a0]*[%٪])/g;
 
-// One soft spring for everything, so all motion feels like the same family.
-const spring = { type: "spring", stiffness: 320, damping: 30, mass: 0.8 };
+function restoreConversation() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+    if (Array.isArray(saved?.turns) && Array.isArray(saved?.history)) return saved;
+  } catch {
+    // The chat can still run if tab storage is unavailable.
+  }
+  return { turns: [], history: [] };
+}
 
 export default function App() {
-  const [messages, setMessages] = useState([]); // {id, role: "user"|"bot", text, sources, seconds, tools, error}
-  const [history, setHistory] = useState([]); // the agent's memory, sent back with each question
+  const [conversation, setConversation] = useState(restoreConversation);
+  const [pending, setPending] = useState(null);
+  const activeRequest = useRef(false);
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [university, setUniversity] = useState("");
+  const [universities, setUniversities] = useState([]);
+  const [listFailed, setListFailed] = useState(false);
+  const [listAttempt, setListAttempt] = useState(0);
   const endRef = useRef(null);
   const inputRef = useRef(null);
-  const chatting = messages.length > 0;
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, busy]);
-
-  async function ask(question) {
-    if (!question.trim() || busy) return;
-    setInput("");
-    setMessages((m) => [...m, { id: crypto.randomUUID(), role: "user", text: question }]);
-    setBusy(true);
     try {
-      const res = await fetch("/api/chat", {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(conversation));
+    } catch {
+      // Keep the conversation in memory if tab storage fills up.
+    }
+  }, [conversation]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/universities", {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(setUniversities)
+      .catch(() => {
+        if (!controller.signal.aborted) setListFailed(true);
+      });
+    return () => controller.abort();
+  }, [listAttempt]);
+
+  useEffect(() => {
+    if (pending || conversation.turns.length) endRef.current?.scrollIntoView({ block: "end" });
+  }, [conversation, pending]);
+
+  async function ask(question, selectedUniversity = university, retryId) {
+    question = question.trim();
+    if (!question || activeRequest.current) return;
+    activeRequest.current = true;
+
+    // Replace the latest failed reply in place. An older retry becomes a new turn.
+    const retryLatest = retryId && retryId === conversation.turns.at(-1)?.id;
+    const turn = { id: retryLatest ? retryId : crypto.randomUUID(), question, university: selectedUniversity };
+    const previousTurns = retryLatest ? conversation.turns.slice(0, -1) : conversation.turns;
+    if (!retryId) setInput("");
+    setPending(turn);
+    let reply;
+    let history = conversation.history;
+    try {
+      const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, history }),
+        body: JSON.stringify({ question, university: selectedUniversity, history }),
+        signal: AbortSignal.timeout(200_000),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || res.statusText);
-      setHistory(data.history);
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "bot", text: data.answer,
-        sources: data.sources, seconds: data.seconds, tools: data.tools }]);
-    } catch (e) {
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: "bot", text: t.error + e.message, error: true }]);
+      if (!response.ok) {
+        reply = { error: CHAT_ERROR };
+      } else {
+        const { answer, sources, stopped, is_unknown, history: nextHistory } = await response.json();
+        if (typeof answer !== "string" || !Array.isArray(sources) || !Array.isArray(nextHistory)) {
+          reply = { error: CHAT_ERROR };
+        } else {
+          reply = { answer, sources, stopped, is_unknown };
+          if (!RETRYABLE_STOPS.has(stopped)) history = nextHistory;
+        }
+      }
+    } catch (error) {
+      reply = {
+        error: error.name === "TimeoutError"
+          ? "The chat service took too long to respond."
+          : "I couldn’t reach the chat service.",
+      };
     } finally {
-      setBusy(false);
-      inputRef.current?.focus();
+      setConversation({ turns: [...previousTurns, { ...turn, reply }], history });
+      setPending(null);
+      activeRequest.current = false;
+      inputRef.current?.focus({ preventScroll: true });
     }
   }
 
-  return (
-    <MotionConfig reducedMotion="user">
-      <div className="app">
-        {/* Decorative stripes. They step back once a conversation starts. */}
-        <motion.div className="stripes stripes-top" animate={{ opacity: chatting ? 0.35 : 1 }} transition={{ duration: 0.6 }}>
-          <Stripes seed={7} cols={20} color="var(--teal-light)" />
-        </motion.div>
-        <motion.div className="stripes stripes-bottom" animate={{ opacity: chatting ? 0.12 : 1 }} transition={{ duration: 0.6 }}>
-          <Stripes seed={3} cols={22} color="var(--teal-dark)" delay={0.25} />
-        </motion.div>
-
-        <header>
-          <AnimatePresence>
-            {chatting && (
-              <motion.span className="brand" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }} transition={spring}>
-                {t.appName}
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </header>
-
-        <main className="chat">
-          <AnimatePresence mode="popLayout">
-            {!chatting && <Welcome key="welcome" onPick={ask} />}
-          </AnimatePresence>
-
-          <AnimatePresence initial={false}>
-            {messages.map((m) => <Message key={m.id} msg={m} />)}
-            {busy && <Typing key="typing" label={t.searching} />}
-          </AnimatePresence>
-          <div ref={endRef} />
-        </main>
-
-        <motion.form
-          className="composer"
-          initial={{ y: 30, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ ...spring, delay: 0.2 }}
-          onSubmit={(e) => { e.preventDefault(); ask(input); }}
-        >
-          <input
-            ref={inputRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={t.placeholder}
-            dir="auto"
-            autoFocus
-          />
-          <motion.button
-            type="submit"
-            disabled={busy || !input.trim()}
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.95 }}
-            transition={spring}
-          >
-            {t.send}
-          </motion.button>
-        </motion.form>
-      </div>
-    </MotionConfig>
-  );
-}
-
-// Slanted bars in broken segments, drawn from a fixed seed so they look the same on every visit.
-function Stripes({ seed, cols, color, delay = 0 }) {
-  const bars = useMemo(() => {
-    let s = seed;
-    const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-    const out = [];
-    for (let c = 0; c < cols; c++) {
-      let y = Math.round(rnd() * 120);
-      const segments = 1 + Math.floor(rnd() * 3);
-      for (let k = 0; k < segments; k++) {
-        const h = 60 + Math.round(rnd() * 160);
-        out.push({ x: 40 + c * 22, y, h, w: rnd() > 0.7 ? 14 : 9, col: c });
-        y += h + 8 + Math.round(rnd() * 18);
-      }
-    }
-    return out;
-  }, [seed, cols]);
+  const turns = !pending
+    ? conversation.turns
+    : conversation.turns.at(-1)?.id === pending.id
+      ? [...conversation.turns.slice(0, -1), pending]
+      : [...conversation.turns, pending];
 
   return (
-    <svg viewBox={`0 0 ${cols * 22 + 120} 520`} aria-hidden="true">
-      <g transform="skewX(-10) translate(60 0)">
-        {bars.map((b, i) => (
-          <motion.g
-            key={i}
-            initial={{ opacity: 0, y: 60 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: delay + b.col * 0.035 }}
-          >
-            <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={color} />
-          </motion.g>
-        ))}
-      </g>
-    </svg>
-  );
-}
-
-function Welcome({ onPick }) {
-  return (
-    <motion.div
-      className="welcome"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -12, transition: { duration: 0.25 } }}
-      transition={{ ...spring, delay: 0.35 }}
-    >
-      <p className="welcome-to">{t.welcomeTo}</p>
-      <h1>{t.appName}</h1>
-      <p className="intro">{t.intro}</p>
-      <motion.div className="suggestions" initial="hidden" animate="show"
-        variants={{ show: { transition: { staggerChildren: 0.08, delayChildren: 0.55 } } }}>
-        {SUGGESTIONS.map((s) => (
-          <motion.button
-            key={s}
-            dir="ltr"
-            variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: spring } }}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onPick(s)}
-          >
-            {s}
-          </motion.button>
-        ))}
-      </motion.div>
-    </motion.div>
-  );
-}
-
-function Message({ msg }) {
-  const [open, setOpen] = useState(false);
-  const side = msg.role === "user" ? 1 : -1; // slide in from the side the bubble sits on
-  return (
-    <motion.div
-      layout
-      className={`msg ${msg.role}${msg.error ? " error" : ""}`}
-      initial={{ opacity: 0, y: 14, scale: 0.97, x: 12 * side }}
-      animate={{ opacity: 1, y: 0, scale: 1, x: 0 }}
-      transition={spring}
-    >
-      <div className="text" dir="auto">{msg.text}</div>
-
-      {msg.sources?.length > 0 && (
-        <div className="sources">
-          <button className="toggle" onClick={() => setOpen((o) => !o)}>
-            <motion.span animate={{ rotate: open ? 90 : 0 }} transition={spring} className="chev">›</motion.span>
-            {t.sources} ({msg.sources.length})
-          </button>
-          <AnimatePresence initial={false}>
-            {open && (
-              <motion.div
-                className="source-list"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-              >
-                {msg.sources.map((s, i) => (
-                  <motion.div key={s.id} className="src" initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }} transition={{ ...spring, delay: 0.05 * i }}>
-                    <b>{s.id}</b>
-                    <span dir="auto">{s.text}</span>
-                  </motion.div>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
+    <div className="app">
+      <header className="page-header">
+        <div className="content">
+          <h1>{TITLE}</h1>
+          <p>Ask in English or Arabic and see which official admission documents support the answer.</p>
         </div>
-      )}
+      </header>
 
-      {msg.seconds !== undefined && (
-        <div className="meta">{msg.seconds}s{msg.tools?.length ? ` · ${msg.tools.join(", ")}` : ""}</div>
-      )}
-    </motion.div>
+      <main className="chat">
+        {turns.length === 0 ? (
+          <section className="content suggestions" aria-label="Example questions">
+            <h2>Try an example</h2>
+            {SUGGESTIONS.map((question) => (
+              <button key={question} type="button" dir="auto" onClick={() => ask(question)}>
+                {question}
+              </button>
+            ))}
+          </section>
+        ) : (
+          <div className="content conversation" role="log" aria-label="Conversation">
+            {turns.map((turn) => (
+              <div className="turn" key={turn.id}>
+                <div className="msg user" aria-label="Your question">
+                  <MessageText text={turn.question} />
+                </div>
+                {turn.reply ? (
+                  <Reply
+                    reply={turn.reply}
+                    busy={Boolean(pending)}
+                    onRetry={() => ask(turn.question, turn.university, turn.id)}
+                  />
+                ) : (
+                  <div className="msg bot loading" role="status">Searching the official documents…</div>
+                )}
+              </div>
+            ))}
+            <div ref={endRef} />
+          </div>
+        )}
+      </main>
+
+      <div className="composer-area">
+        <form
+          className="content composer"
+          onSubmit={(event) => { event.preventDefault(); ask(input); }}
+        >
+          <div className="university-field">
+            <label htmlFor="university">University</label>
+            <select id="university" value={university} onChange={(event) => setUniversity(event.target.value)}>
+              <option value="">All universities</option>
+              {universities.map(({ prefix, name_en, name_ar }) => (
+                <option value={prefix} key={prefix}>{name_en} — {name_ar}</option>
+              ))}
+            </select>
+          </div>
+          {listFailed && (
+            <div className="list-error">
+              <span role="status">The university list is unavailable.</span>
+              <button type="button" className="retry" onClick={() => {
+                setListFailed(false);
+                setListAttempt((attempt) => attempt + 1);
+              }}>Try again</button>
+            </div>
+          )}
+          <div className="question-field">
+            <label className="sr-only" htmlFor="question">Admission question</label>
+            <input
+              id="question"
+              ref={inputRef}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Ask about admission…"
+              dir="auto"
+            />
+            <button className="send" type="submit" disabled={Boolean(pending) || !input.trim()}>Send</button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
-function Typing({ label }) {
+function MessageText({ text }) {
   return (
-    <motion.div
-      className="msg bot typing"
-      initial={{ opacity: 0, y: 10, scale: 0.9 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
-      transition={spring}
-      role="status"
-      aria-label={label}
-    >
-      {[0, 1, 2].map((i) => (
-        <motion.span
-          key={i}
-          animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4] }}
-          transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15, ease: "easeInOut" }}
-        />
+    <div className="message-text" dir="auto">
+      {text.split(PERCENTAGE).map((part, index) => (
+        index % 2 ? <bdi dir="ltr" key={index}>{part}</bdi> : part
       ))}
-    </motion.div>
+    </div>
+  );
+}
+
+function Reply({ reply, busy, onRetry }) {
+  const warning = RETRYABLE_STOPS.has(reply.stopped);
+  const appearance = reply.error ? "error" : warning ? "warning" : reply.is_unknown ? "unknown" : "";
+  return (
+    <div className={"msg bot " + appearance} aria-label="Assistant reply">
+      {reply.is_unknown && <p className="reply-label">Not in the official documents</p>}
+      <MessageText text={reply.error || reply.answer} />
+      {(reply.error || warning) && (
+        <button className="retry" type="button" disabled={busy} onClick={onRetry}>Try again</button>
+      )}
+      {reply.sources?.length > 0 && (
+        <ul className="sources" aria-label="Official sources">
+          {reply.sources.map((source) => {
+            const label = source.id.replace(/#(\d+)$/, " #$1");
+            return (
+              <li key={source.id}>
+                {source.url ? (
+                  <a className="chip" href={source.url} target="_blank" rel="noopener noreferrer" title={source.label}>
+                    <bdi>{label}</bdi><span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                ) : (
+                  <span className="chip" title={source.label}><bdi>{label}</bdi></span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
