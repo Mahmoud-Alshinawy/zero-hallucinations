@@ -117,9 +117,12 @@ Test (Tahsili) in terms of its format and content. It covers the following areas
 Vacancies Admission Track
 This track is designated for filling the limited remaining vacancies in undergraduate
 programs in case of withdrawals from other tracks. Therefore, it is not recommended as
-the primary application choice, as seats are very limited. Admission is competitive and
-based on the following percentages: 50% for the General Aptitude Test (Qudrat), 40%
-for the General Achievement Test (Tahsili), and 10% for high school performance.
+the primary application choice, as seats are very limited. Admission is competitive.
+
+
+KFUPM Vacancies Admission Track weighted score formula: 50% for the General Aptitude Test (Qudrat), 40% for the General Achievement Test (Tahsili), and 10% for high school performance.
+
+
 KFUPM’s Tahsili Test
 • The KFUPM’s Tahsili Test is mandatory only for the Primary Admission Track
 and is not required for the other tracks.

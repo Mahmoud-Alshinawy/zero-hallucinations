@@ -263,6 +263,20 @@ def keep_ksu_formulas_together(body):
     return body, [f"joined {count} KSU weighted score formulas"]
 
 
+def keep_kfupm_vacancies_formula_together(body):
+    """Give the verified Vacancies formula its own passage, separate from KFUPM's Tahsili test."""
+    intro = "Admission is competitive and\nbased on the following percentages: "
+    wrapped = ("50% for the General Aptitude Test (Qudrat), 40%\n"
+               "for the General Achievement Test (Tahsili), and 10% for high school performance.")
+    original = intro + wrapped + "\n"
+    count = body.count(original)
+    if count != 1:
+        return body, [f"WARNING KFUPM Vacancies formula matched {count} times, skipped"]
+    formula = wrapped.replace("\n", " ")
+    passage = f"Admission is competitive.\n\n\nKFUPM Vacancies Admission Track weighted score formula: {formula}\n\n\n"
+    return body.replace(original, passage, 1), ["joined KFUPM Vacancies weighted score formula"]
+
+
 def drop_page(text):
     """Only junk extraction ("/gid" glyph codes) and empty pages are dropped."""
     return "/gid" in text or not text.strip()
@@ -329,6 +343,9 @@ def prepare(path, url, out_dir, force, known, show_mixed=False):
     notes += fix_notes
     if path.name == "KSU_admission_criteria.pdf":
         body, formula_notes = keep_ksu_formulas_together(body)
+        notes += formula_notes
+    elif path.name == "KFUPM_admission_guide_2026.pdf":
+        body, formula_notes = keep_kfupm_vacancies_formula_together(body)
         notes += formula_notes
     if path.suffix.lower() == ".pdf":
         body, bidi_notes, mixed = fix_bidi(path.name, body)
