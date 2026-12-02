@@ -8,7 +8,7 @@ Plus a **hallucination hunter**: a test harness that fires trick questions at th
 | | |
 |---|---|
 | **Who it's for** | Saudi high-school graduates (and parents) choosing a university, in Arabic or English |
-| **Coverage** | 22 universities + the Ministry of Education unified-admission (Qubool) rules, 1,235 indexed passages, official sources only |
+| **Coverage** | 20 universities + the Ministry of Education unified-admission (Qubool) rules, about 1,200 indexed passages, official sources only |
 | **Hallucinations on our 32 trick questions** | **2 → 1 → 0** across three measured runs |
 | **Stack** | Plain Python, ChromaDB, multilingual MiniLM embeddings (local), deepseek-chat via OpenRouter, React web chat |
 
@@ -224,8 +224,9 @@ python scripts/chunk_experiment.py               # rebuilds the chunking table
 ## 8. Data sources
 
 - **Official only:** every file has its official URL in [`data/sources.csv`](data/sources.csv). Citation chips in the UI open that URL.
-- **Universities with documents:** KFUPM, KSU, KAU, IAU, SU, TAIBAH, UJ, IMAMU, PNU, KKU, QU, JU, IU, PSAU, UQU, NBU, KFU, UHB, UOH, NU, UT, UB, plus GENERAL (Ministry of Education Qubool rules and the 2026/1447 platform schedule).
-- **Older cycles:** KFU (1442), UB (1439), UHB (1445), UOH and UT (1446), PSAU and NU (1447) only publish older guides; their passages are labelled so answers state the year.
+- **Universities with documents:** KFUPM, KSU, KAU, IAU, SU, TAIBAH, UJ, IMAMU, PNU, QU, JU, IU, PSAU, UQU, NBU, KFU, UOH, NU, UT, UB, plus GENERAL (Ministry of Education Qubool rules and the 2026/1447 platform schedule).
+- **Not offered yet:** KKU and UHB publish their admission guides almost entirely as images. They are hidden from the university list until we add OCR.
+- **Older cycles:** KFU (1442), UB (1439), UOH and UT (1446), PSAU and NU (1447) only publish older guides; their passages are labelled so answers state the year.
 - **Skipped on purpose:** image-only pages and pages whose digits come out garbled are not indexed.
 - **KAUST** has no documents on purpose: it is the test that the assistant refuses instead of guessing.
 
@@ -234,6 +235,6 @@ python scripts/chunk_experiment.py               # rebuilds the chunking table
 ## 9. Known limits
 
 - Answers vary a little between runs (the AI is not deterministic); compare runs on the same corpus and questions.
-- Some guides publish tables as images; those numbers are not searchable.
+- Some guides publish tables as images; those numbers are not searchable. No OCR yet, which is why KKU and UHB are not offered.
 - Admission rules change every cycle. The data reflects documents fetched on 1 December 2026.
 - Free-text questions about programs the documents don't classify get all possible minimums, not one answer.
